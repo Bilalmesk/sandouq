@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ real-speed play</title></head>
+<body>
+<pre id="out">playing at human speed…</pre>
+<iframe id="frame" style="width:1000px;height:820px;border:0"></iframe>
+<script type="module">
+// Solves a level through the real interface with a pause between moves, so the
+// recorded times are the kind a person would post, then leaves the app on that
+// level with two players on the board. Used to capture the panel from real play.
+import { parseLevel } from '../js/engine.js';
+import { solve } from '../js/solver.js';
+import { LEVELS } from '../js/levels.js';
+
+const params = new URLSearchParams(location.search);
+const levelNumber = Number(params.get('level') || 289);
+const frame = document.getElementById('frame');
+const out = document.getElementById('out');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+
+frame.src = `/index.html?lang=en&level=${levelNumber}`;
+let app = null;
+for (let i = 0; i < 100 && !app; i++) {
+  await sleep(100);
+  if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+}
+if (!app) {
+  out.textContent = 'FAIL the game did not boot';
+} else {
+  const parsed = parseLevel(LEVELS[levelNumber - 1].rows);
+  const sol = solve(parsed, { player: parsed.player, boxes: parsed.boxes }, { maxNodes: 300000 });
+  for (const [name, delay] of [['You', 300], ['Guest', 420]]) {
+    app.setProfile(name);
+    app.loadLevel(levelNumber - 1);
+    await sleep(150);
+    for (const d of sol.dirs) {
+      app.attemptMove(d);
+      await sleep(delay);
+    }
+    await sleep(200);
+    lines.push(`${name}: solved level ${levelNumber} in ${app.localBoard('time').mine.timeMs}ms`);
+  }
+  app.setProfile('You');
+  app.loadLevel(levelNumber - 1);
+  await sleep(150);
+  const board = app.localBoard('time');
+  lines.push(`board: ${board.ranked.map((e) => e.login + ' ' + e.timeMs + 'ms ' + e.pushes + 'p').join(' | ')}`);
+  lines.push(`standing: ${app.standing()}`);
+  out.textContent = lines.join('\n');
+}
+</script>
+</body>
+</html>

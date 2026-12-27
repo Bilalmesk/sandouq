@@ -177,7 +177,11 @@ export async function postEntry({ token, level, moves, timeMs }) {
 }
 
 export function formatClock(ms) {
-  const total = Math.max(0, Math.round(ms / 1000));
+  const value = Math.max(0, Number(ms) || 0);
+  // Under ten seconds show tenths: a fast solve must not read as 0:00, which
+  // looks like a broken timer rather than a quick one.
+  if (value < 10000) return (Math.round(value / 100) / 10).toFixed(1) + 's';
+  const total = Math.floor(value / 1000);
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
