@@ -178,9 +178,9 @@ export async function postEntry({ token, level, moves, timeMs }) {
 
 export function formatClock(ms) {
   const value = Math.max(0, Number(ms) || 0);
-  // Under ten seconds show tenths: a fast solve must not read as 0:00, which
-  // looks like a broken timer rather than a quick one.
-  if (value < 10000) return (Math.round(value / 100) / 10).toFixed(1) + 's';
+  // One rule, no boundary that disagrees with itself: tenths of a second under a
+  // minute, minutes and seconds above it. A fast solve reads 0.4s, not 0:00.
+  if (value < 60000) return (Math.round(value / 100) / 10).toFixed(1) + 's';
   const total = Math.floor(value / 1000);
   const m = Math.floor(total / 60);
   const s = total % 60;

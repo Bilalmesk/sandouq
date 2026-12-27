@@ -9,7 +9,9 @@ can push a box, never pull one, and a box against a corner is stuck for good.
   translated skin.
 - Undo, restart, move and push counters, a timer, a par for every level, star
   ratings and per-level bests kept in the browser.
-- A daily puzzle, deep links to any level, keyboard, swipe and on-screen pad.
+- A daily puzzle that aims at a difficulty matching how many levels you have
+  solved, so it is reachable on day one and moves as you improve.
+- Deep links to any level, keyboard, swipe and on-screen pad.
 - A leaderboard per level with a replay of every entry.
 
 No framework, no build step, no runtime dependencies: `index.html`, one
@@ -19,6 +21,10 @@ stylesheet, a handful of ES modules and a generated level file.
 
 Open `index.html` through any static server (`python3 -m http.server`), because
 ES modules do not load from `file://`.
+
+A new player lands in First Steps, the generated pack graded from par 3 upward,
+rather than in Microban, whose levels are ordered by idea rather than difficulty.
+Microban is still there as the author's collection.
 
 Arrow keys or WASD move, `Z` undoes, `R` restarts, `N` goes to the next level,
 `H` asks for a hint, `Esc` closes a panel. On a phone, swipe on the board or use

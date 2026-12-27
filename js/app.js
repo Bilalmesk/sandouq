@@ -20,7 +20,15 @@ const sheetTitle = $('sheet-title');
 let store = loadStore();
 let lang = store.lang || ((navigator.language || 'en').toLowerCase().startsWith('ar') ? 'ar' : 'en');
 let theme = store.theme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-let levelIndex = clampLevel(store.lastLevel || 0);
+function firstIndexOf(collectionId) {
+  let acc = 0;
+  for (const col of COLLECTIONS) {
+    if (col.id === collectionId) return acc;
+    acc += col.count;
+  }
+  return 0;
+}
+let levelIndex = clampLevel(store.lastLevel === undefined ? firstIndexOf('start') : store.lastLevel);
 let level = parseLevel(LEVELS[levelIndex].rows);
 let state = createState(level);
 let moveList = [];
@@ -267,8 +275,18 @@ function stopTimer() {
 // The board has one shape whether the entries come from this device or from the
 // scores repo. Local entries are written in the same record format as the ones
 // posted to GitHub, so wiring sign-in later posts what is already here.
+const DEFAULT_PROFILE = '__you';
+
+function profileKey() {
+  return store.profile || DEFAULT_PROFILE;
+}
+
+function displayName(key) {
+  return key === DEFAULT_PROFILE ? t(lang, 'youName') : key;
+}
+
 function profileName() {
-  return store.profile || 'You';
+  return displayName(profileKey());
 }
 
 function localEntries() {
@@ -278,7 +296,7 @@ function localEntries() {
     for (const [idx, e] of Object.entries(levels)) {
       out.push({
         level: Number(idx) + 1,
-        login: name,
+        login: displayName(name),
         timeMs: e.timeMs,
         movesCount: e.moves,
         pushes: e.pushes,
@@ -616,7 +634,7 @@ function renderScores() {
   }
   parts.push(`<p class="note">${t(lang, 'localNote')}</p>`);
   parts.push(
-    `<div class="field"><input id="profile-input" value="${escapeHtml(profileName())}" aria-label="${t(lang, 'playingAs')}"><button class="btn" id="btn-profile">${t(lang, 'playingAs')}</button></div>`
+    `<div class="field"><input id="profile-input" value="${escapeHtml(store.profile || '')}" placeholder="${escapeHtml(t(lang, 'youName'))}" aria-label="${t(lang, 'playingAs')}"><button class="btn" id="btn-profile">${t(lang, 'playingAs')}</button></div>`
   );
 
   // Everyone: the GitHub board, once it can be reached.
@@ -669,8 +687,13 @@ function renderScores() {
     profileBtn.addEventListener('click', () => {
       const input = $('profile-input');
       const name = (input.value || '').trim().slice(0, 24);
-      if (!name) return;
-      store.profile = name;
+      store.profile = name || undefined;
+      if (!name) {
+        saveStore();
+        updateStanding();
+        renderScores();
+        return;
+      }
       saveStore();
       updateStanding();
       renderScores();
@@ -842,7 +865,17 @@ function stopReplay() {
 }
 
 // ---------------------------------------------------------------- daily + routing
+let parOrder = null;
+
 function dailyIndex() {
+  // The daily used to come from the hardest pack, which is a wall for someone
+  // who has just arrived. It now aims at a par that grows with how many levels
+  // this player has solved, so the day's puzzle is reachable and still moves.
+  if (!parOrder) parOrder = LEVELS.map((_, i) => i).sort((a, b) => LEVELS[a].par - LEVELS[b].par);
+  const solved = Object.keys(store.best || {}).length;
+  const target = Math.min(22, 3 + Math.floor(solved / 3));
+  const pool = parOrder.filter((i) => LEVELS[i].par >= target && LEVELS[i].par <= target + 2);
+  const list = pool.length ? pool : parOrder;
   const d = new Date();
   const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   let h = 2166136261;
@@ -850,18 +883,7 @@ function dailyIndex() {
     h ^= ch.charCodeAt(0);
     h = Math.imul(h, 16777619);
   }
-  // Draw from the hardest pack that has levels, so the daily stays a real
-  // puzzle as the packs fill, instead of drifting into the easy end.
-  let start = 0;
-  let count = LEVELS.length;
-  let acc = 0;
-  for (const col of COLLECTIONS) {
-    if (col.count <= 0) continue;
-    start = acc;
-    count = col.count;
-    acc += col.count;
-  }
-  return start + (Math.abs(h) % count);
+  return list[Math.abs(h) % list.length];
 }
 
 function route() {

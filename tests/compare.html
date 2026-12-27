@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (name, cond, extra = '') => lines.push(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
 
 async function boot() {
-  frame.src = '/index.html?lang=en&level=1';
+  frame.src = '../index.html?lang=en&level=1';
   for (let i = 0; i < 100; i++) {
     await sleep(100);
     if (frame.contentWindow && frame.contentWindow.__sandouq) return frame.contentWindow.__sandouq;

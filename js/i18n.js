@@ -85,6 +85,8 @@ export const STRINGS = {
     profileSet: 'Name saved. Times you set from now on are recorded under it.',
     firstSolveYou: 'Your first solve of this level:',
     globalBoard: 'Everyone',
+    youName: 'You',
+    dailyBand: 'Today\'s puzzle is picked to match your progress.',
   },
   ar: {
     tagline: 'دَفع الصناديق إلى العلامات',
@@ -170,6 +172,8 @@ export const STRINGS = {
     profileSet: 'حُفظ الاسم. الأوقات التي تسجّلها من الآن تُنسب إليه.',
     firstSolveYou: 'أول إنجاز لك لهذه المرحلة:',
     globalBoard: 'الجميع',
+    youName: 'أنت',
+    dailyBand: 'لغز اليوم يُختار بحسب تقدّمك.',
   },
 };
 
