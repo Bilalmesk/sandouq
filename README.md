@@ -96,7 +96,10 @@ node tools/verify.js --sample 40  # quick pass
 ```
 
 The browser check page is `tests/units.html`; it exercises the engine rules,
-parses every level, and re-solves a sample. `tests/play.html?levels=289,320,328`
+parses every level, and re-solves a sample. `tests/render.html` walks every shipped level and asserts the player is drawn,
+once, on its start cell and not covered by anything - all levels, not a sample.
+`tests/next-level.html` presses the real Next button to catch the same class of
+bug on navigation. `tests/play.html?levels=289,320,328`
 plays real levels through the real interface and checks the win card, the
 counters and the star rating, which is the check that catches an interface bug a
 solver can never see. `tools/gen.js` rebuilds

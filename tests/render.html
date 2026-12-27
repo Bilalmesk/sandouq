@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ render check — every level</title></head>
+<body>
+<pre id="out">walking every level…</pre>
+<iframe id="frame" style="width:1000px;height:800px;border:0"></iframe>
+<script type="module">
+// Walks every shipped level through the real renderer and asserts the player is
+// actually drawn, once, on its start cell. Runs over all levels, not a sample:
+// it is cheap and this class of bug is invisible to the solver.
+import { LEVELS, COLLECTIONS } from '../js/levels.js';
+import { parseLevel } from '../js/engine.js';
+
+const out = document.getElementById('out');
+const frame = document.getElementById('frame');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+frame.src = '../index.html?lang=en&level=1';
+let app = null;
+for (let i = 0; i < 120 && !app; i++) {
+  await sleep(100);
+  if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+}
+if (!app) {
+  out.textContent = 'FAIL the game did not boot';
+} else {
+  const doc = frame.contentDocument;
+  // Measure, don't animate: the pieces slide on a CSS transition, so a reading
+  // taken mid-slide would compare against the wrong cell.
+  const kill = doc.createElement('style');
+  kill.textContent = '*{transition:none !important; animation:none !important;}';
+  doc.head.appendChild(kill);
+  const failures = [];
+  const packOf = (i) => {
+    let acc = 0;
+    for (const c of COLLECTIONS) {
+      if (c.count <= 0) continue;
+      if (i < acc + c.count) return c.id;
+      acc += c.count;
+    }
+    return '?';
+  };
+  for (let i = 0; i < LEVELS.length; i++) {
+    app.loadLevel(i);
+    await sleep(16);
+    const lv = parseLevel(LEVELS[i].rows);
+    const players = [...doc.querySelectorAll('.piece.player')];
+    const reasons = [];
+    if (players.length !== 1) reasons.push(`count ${players.length}`);
+    const el = players[0];
+    if (el) {
+      const style = frame.contentWindow.getComputedStyle(el);
+      if (el.hidden) reasons.push('hidden attribute');
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) reasons.push('not displayed');
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 4 || rect.height < 4) reasons.push(`size ${Math.round(rect.width)}x${Math.round(rect.height)}`);
+      if (!el.isConnected) reasons.push('not in the document');
+      // does its centre sit on the start cell?
+      const boardRect = doc.getElementById('board').getBoundingClientRect();
+      const w = lv.w;
+      const total = parseFloat(doc.getElementById('board').style.width) || 0;
+      const cell = total ? (total - 20) / w : 0;
+      if (cell > 0) {
+        const px = lv.player % w;
+        const py = (lv.player - px) / w;
+        const wantX = boardRect.left + 10 + px * cell + cell / 2;
+        const wantY = boardRect.top + 10 + py * cell + cell / 2;
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        if (Math.abs(cx - wantX) > 2 || Math.abs(cy - wantY) > 2) {
+          reasons.push(`off cell by ${Math.round(cx - wantX)},${Math.round(cy - wantY)}`);
+        }
+      }
+      // something painted over it at its centre?
+      const top = doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      if (top && top !== el && !el.contains(top)) {
+        reasons.push(`covered by .${(top.className || top.tagName).toString().split(' ')[0]}`);
+      }
+    }
+    if (reasons.length) failures.push({ level: i + 1, pack: packOf(i), reasons: reasons.join('; ') });
+  }
+  const lines = [];
+  lines.push(`levels walked: ${LEVELS.length}`);
+  lines.push(`failures: ${failures.length}`);
+  const byPack = {};
+  for (const f of failures) byPack[f.pack] = (byPack[f.pack] || 0) + 1;
+  lines.push(`by pack: ${JSON.stringify(byPack)}`);
+  const byReason = {};
+  for (const f of failures) byReason[f.reasons] = (byReason[f.reasons] || 0) + 1;
+  lines.push(`by reason: ${JSON.stringify(byReason)}`);
+  lines.push(`first failures: ${failures.slice(0, 12).map((f) => f.level + ' (' + f.reasons + ')').join(' | ')}`);
+  const firstAfterFirstLoad = failures.filter((f) => f.level !== 1).length;
+  lines.push(`failures excluding level 1: ${firstAfterFirstLoad}`);
+  out.textContent = lines.join('\n');
+  window.__results = lines;
+}
+</script>
+</body>
+</html>

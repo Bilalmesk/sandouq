@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ next-level check</title>
+<style>html,body{margin:0;height:100%}iframe{border:0;width:100vw;height:100vh;display:block}</style>
+</head>
+<body>
+<iframe id="frame" src="../index.html?lang=en&level=1"></iframe>
+<script type="module">
+// Presses the real Next button twice, the way a player moves through the pack,
+// and reports whether the player is still drawn after the board was rebuilt.
+const frame = document.getElementById('frame');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let app = null;
+for (let i = 0; i < 100 && !app; i++) {
+  await sleep(100);
+  if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+}
+if (!app) {
+  document.title = 'FAIL: did not boot';
+} else {
+  const doc = frame.contentDocument;
+  const count = () => doc.querySelectorAll('.piece.player').length;
+  const first = count();
+  doc.getElementById('btn-next').click();
+  await sleep(150);
+  const afterOne = count();
+  doc.getElementById('btn-next').click();
+  await sleep(150);
+  const afterTwo = count();
+  document.title = `players: boot ${first}, after next ${afterOne}, after next again ${afterTwo}`;
+  window.__result = document.title;
+}
+</script>
+</body>
+</html>

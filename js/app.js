@@ -110,6 +110,10 @@ function insideCells(lv) {
 
 function buildBoard() {
   boardEl.textContent = '';
+  // The old player element went with the board contents; drop the stale
+  // reference so resetPieces builds a fresh one. Without this the player was
+  // drawn once and then silently missing on every level loaded afterwards.
+  playerEl = null;
   tiles = [];
   const lv = level;
   const inside = insideCells(lv);
