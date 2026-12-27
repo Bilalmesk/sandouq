@@ -73,6 +73,18 @@ level's par. Packs are sorted by par, so the numbers climb as you go.
 David W. Skinner's terms: his sets "may be freely distributed provided they
 remain properly credited". Credit is kept here and in the game's About panel.
 
+## Numbering
+
+The interface counts inside a pack: First Steps runs 1 to 50, Deep Cuts runs 1
+to 40, and the HUD reads "Deep Cuts · 1 of 40". The pack order shown in the
+picker puts the graded ramp first and Microban last.
+
+Underneath, every level keeps a fixed absolute id, and that id is the only key
+used for stored bests, first-solver records, `#/play/<id>` links and anything
+posted to the scores repo. Relabelling is display only: `tests/renumber.html`
+solves a level, reads the stored record, reloads, and checks the record still
+resolves to the same absolute id with the same time and pushes.
+
 ## Checks
 
 ```

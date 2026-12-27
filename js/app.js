@@ -212,20 +212,36 @@ function syncPieces() {
 }
 
 // ---------------------------------------------------------------- hud + level flow
-function collectionFor(index) {
+// Display order for the picker: the graded ramp first, the author's collection
+// last. Data order never changes, so absolute ids and every stored record stay
+// exactly where they are.
+const PACK_ORDER = ['start', 'steady', 'tricky', 'deep', 'master', 'microban'];
+
+function orderedCollections() {
+  const rank = (id) => {
+    const i = PACK_ORDER.indexOf(id);
+    return i === -1 ? PACK_ORDER.length : i;
+  };
+  return COLLECTIONS.filter((c) => c.count > 0).slice().sort((a, b) => rank(a.id) - rank(b.id));
+}
+
+function packPosition(index) {
   let acc = 0;
-  for (const c of COLLECTIONS) {
-    if (c.count <= 0) continue;
-    if (index < acc + c.count) return c;
-    acc += c.count;
+  for (const col of COLLECTIONS) {
+    if (col.count <= 0) continue;
+    if (index < acc + col.count) return { col, pos: index - acc + 1, count: col.count };
+    acc += col.count;
   }
-  return COLLECTIONS[0];
+  const col = COLLECTIONS.find((c) => c.count > 0) || COLLECTIONS[0];
+  return { col, pos: index + 1, count: LEVELS.length };
 }
 
 function updateHud() {
-  const col = collectionFor(levelIndex);
+  // The number a player reads is the position inside the pack; the absolute
+  // index stays the key for records, links and anything posted.
+  const { col, pos, count } = packPosition(levelIndex);
   $('hud-collection').textContent = col.name[lang] || col.name.en;
-  $('hud-number').textContent = String(levelIndex + 1);
+  $('hud-number').textContent = t(lang, 'levelOf', { n: pos, total: count });
   $('stat-moves').textContent = String(state.moves);
   $('stat-pushes').textContent = String(state.pushes);
   $('stat-par').textContent = String(LEVELS[levelIndex].par);
@@ -334,6 +350,11 @@ function standingDetail(board) {
   if (board.total < 2) return '';
   if (board.percentile === null) return t(lang, 'tooFew', { n: board.total });
   return t(lang, 'aheadLine', { pct: board.percentile });
+}
+
+function packLabel(index) {
+  const { col, pos, count } = packPosition(index);
+  return `${col.name[lang] || col.name.en} · ${t(lang, 'levelOf', { n: pos, total: count })}`;
 }
 
 function updateStanding() {
@@ -555,13 +576,12 @@ function renderLevels() {
   const parts = [`<p class="note">${t(lang, 'solvedCount', { done: solvedCount, total: LEVELS.length })}</p>`];
   const daily = dailyIndex();
   parts.push(
-    `<p class="section-title">${t(lang, 'daily')}</p><div class="field"><button class="btn primary" data-go="${daily}">${t(lang, 'daily')} · ${t(lang, 'level')} ${daily + 1}</button></div>`
+    `<p class="section-title">${t(lang, 'daily')}</p><div class="field"><button class="btn primary" data-go="${daily}">${t(lang, 'daily')} · ${packLabel(daily)}</button></div>`
   );
   let acc = 0;
-  for (const col of COLLECTIONS) {
-    if (col.count <= 0) continue;
-    const start = acc;
-    acc += col.count;
+  for (const col of orderedCollections()) {
+    const start = COLLECTIONS.slice(0, COLLECTIONS.findIndex((c) => c.id === col.id)).reduce((n, c) => n + c.count, 0);
+    acc = start + col.count;
     let done = 0;
     for (let i = start; i < start + col.count; i++) if (best[i]) done++;
     const cells = [];
@@ -569,7 +589,7 @@ function renderLevels() {
       const b = best[i];
       const cls = 'level-btn' + (b ? ' solved' : '') + (i === levelIndex ? ' current' : '');
       const stars = b ? '★'.repeat(b.stars || 1) : '';
-      cells.push(`<button class="${cls}" data-go="${i}"><span class="s">${stars}</span>${i + 1}</button>`);
+      cells.push(`<button class="${cls}" data-go="${i}"><span class="s">${stars}</span>${i - start + 1}</button>`);
     }
     parts.push(
       `<div class="collection-block"><div class="collection-head"><h3>${col.name[lang] || col.name.en}</h3><span>${t(lang, 'collectionProgress', { done, total: col.count })}</span></div><div class="level-grid">${cells.join('')}</div>${
@@ -606,7 +626,7 @@ function renderAbout() {
 }
 
 function renderScores() {
-  sheetTitle.textContent = t(lang, 'leaderboard') + ' · ' + t(lang, 'level') + ' ' + (levelIndex + 1);
+  sheetTitle.textContent = t(lang, 'leaderboard') + ' · ' + packLabel(levelIndex);
   const parts = [];
 
   // On this device: works with no network, and holds the same records that go

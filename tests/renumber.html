@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ numbering check</title></head>
+<body>
+<pre id="out">running…</pre>
+<iframe id="frame" style="width:1000px;height:780px;border:0"></iframe>
+<script type="module">
+// Relabelling must not move anybody's record. This solves a level, reads the
+// stored record, then checks the label changed nothing: same absolute key, same
+// time, same pushes, before and after a reload.
+import { parseLevel } from '../js/engine.js';
+import { solve } from '../js/solver.js';
+import { LEVELS, COLLECTIONS } from '../js/levels.js';
+
+const lines = [];
+const out = document.getElementById('out');
+const frame = document.getElementById('frame');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, cond, extra = '') => lines.push(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+const paint = () => { out.textContent = lines.join('\n'); };
+
+let acc = 0;
+let deepStart = 0;
+let deepCount = 0;
+let startCount = 0;
+for (const c of COLLECTIONS) {
+  if (c.id === 'deep') { deepStart = acc; deepCount = c.count; }
+  if (c.id === 'start') startCount = c.count;
+  acc += c.count;
+}
+
+async function boot(url) {
+  frame.src = url;
+  let app = null;
+  for (let i = 0; i < 100 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  return app;
+}
+
+let app = await boot(`../index.html?lang=en&level=${deepStart + 1}`);
+if (!app) {
+  check('the game booted', false);
+  paint();
+} else {
+  const doc = frame.contentDocument;
+  const label = doc.getElementById('hud-number').textContent.trim();
+  const pack = doc.getElementById('hud-collection').textContent.trim();
+  check('the HUD names the pack', pack === 'Deep Cuts', pack);
+  check('the HUD counts inside the pack, not the absolute id', label === `1 of ${deepCount}`, label);
+
+  let startStart = 0;
+  {
+    let a = 0;
+    for (const c of COLLECTIONS) { if (c.id === 'start') { startStart = a; break; } a += c.count; }
+  }
+  app.loadLevel(startStart);
+  await sleep(80);
+  check('the ramp pack also starts at 1', doc.getElementById('hud-number').textContent.trim() === `1 of ${startCount}`, doc.getElementById('hud-number').textContent.trim());
+  frame.contentWindow.location.hash = '#/levels';
+  await sleep(300);
+  const firstHead = frame.contentDocument.querySelector('.collection-head h3');
+  check('the picker lists the ramp pack first', firstHead && firstHead.textContent.trim() === 'First Steps', firstHead ? firstHead.textContent.trim() : 'none');
+  frame.contentWindow.location.hash = `#/play/${deepStart + 1}`;
+  await sleep(200);
+
+  app.loadLevel(deepStart);
+  await sleep(80);
+  const parsed = parseLevel(LEVELS[deepStart].rows);
+  const sol = solve(parsed, { player: parsed.player, boxes: parsed.boxes }, { maxNodes: 200000 });
+  for (const d of sol.dirs) app.attemptMove(d);
+  await sleep(150);
+  const raw = JSON.parse(frame.contentWindow.localStorage.getItem('sandouq.v1'));
+  const key = String(deepStart);
+  const stored = raw.best && raw.best[key];
+  check('the record is stored under the absolute id', Boolean(stored), `key ${key}`);
+  check('the stored pushes match the solve', stored && stored.pushes === sol.pushes, stored ? `${stored.pushes}p` : 'none');
+  const time = stored ? stored.time : -1;
+  const board = app.localBoard('time');
+  check('the board resolves that record to this level', board.mine && board.mine.level === deepStart + 1, board.mine ? `level ${board.mine.level}` : 'none');
+
+  frame.contentWindow.location.reload();
+  app = null;
+  for (let i = 0; i < 120 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  check('the game came back after a reload', Boolean(app));
+  if (app) {
+    app.loadLevel(deepStart);
+    await sleep(120);
+    const raw2 = JSON.parse(frame.contentWindow.localStorage.getItem('sandouq.v1'));
+    const stored2 = raw2.best && raw2.best[key];
+    check('the record is still under the same absolute id', Boolean(stored2), `key ${key}`);
+    check('its time survived', stored2 && stored2.time === time, stored2 ? `${stored2.time}ms` : 'none');
+    check('its pushes survived', stored2 && stored2.pushes === sol.pushes, stored2 ? `${stored2.pushes}p` : 'none');
+    check('the label after the reload is the pack position', frame.contentDocument.getElementById('hud-number').textContent.trim() === `1 of ${deepCount}`, frame.contentDocument.getElementById('hud-number').textContent.trim());
+    const board2 = app.localBoard('time');
+    check('the board still points at the same level', board2.mine && board2.mine.level === deepStart + 1, board2.mine ? `level ${board2.mine.level}` : 'none');
+    check('no other level picked up the record', Object.keys(raw2.best).length === 1 && Object.keys(raw2.best)[0] === key, Object.keys(raw2.best).join(','));
+  }
+  paint();
+  window.__results = lines;
+}
+</script>
+</body>
+</html>
