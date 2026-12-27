@@ -163,7 +163,9 @@ function place(el, x, y, cell, pad, inset) {
 function layout() {
   const lv = level;
   const rect = boardWrap.getBoundingClientRect();
-  const availW = (rect.width || window.innerWidth) - 8;
+  // Measure the viewport, not the wrapper: the wrapper can be stretched by an
+  // oversized board, which would feed back into the cell size and never settle.
+  const availW = Math.min(window.innerWidth - 24, 880) - 12;
   const availH = Math.max(200, window.innerHeight - rect.top - 170);
   const pad = 10;
   const cell = Math.max(16, Math.min(62, Math.floor(Math.min((availW - pad * 2) / lv.w, (availH - pad * 2) / lv.h))));

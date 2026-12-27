@@ -46,8 +46,8 @@ const TIERS = [
   { id: 'start', quota: 50, boxes: [2, 3], par: [3, 6], size: [[6, 5], [9, 7]], seed: 101, nodes: 40000 },
   { id: 'steady', quota: 50, boxes: [3, 4], par: [7, 11], size: [[7, 5], [10, 8]], seed: 202, nodes: 60000 },
   { id: 'tricky', quota: 50, boxes: [4, 5], par: [12, 17], size: [[8, 6], [11, 8]], seed: 303, nodes: 80000 },
-  { id: 'deep', quota: 0, boxes: [4, 5], par: [18, 26], size: [[9, 6], [12, 9]], seed: 404, nodes: 100000 },
-  { id: 'master', quota: 0, boxes: [5, 6], par: [27, 60], size: [[10, 7], [13, 9]], seed: 505, nodes: 120000 },
+  { id: 'deep', quota: 40, boxes: [4, 5], par: [18, 26], size: [[9, 6], [12, 9]], seed: 404, nodes: 100000 },
+  { id: 'master', quota: 25, boxes: [5, 6], par: [27, 60], size: [[10, 7], [13, 9]], seed: 505, nodes: 120000 },
 ];
 
 const DEADLINE = Number(process.env.GEN_DEADLINE || 60) * 1000 + Date.now();
