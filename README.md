@@ -75,7 +75,10 @@ node tools/verify.js --sample 40  # quick pass
 ```
 
 The browser check page is `tests/units.html`; it exercises the engine rules,
-parses every level, and re-solves a sample. `tools/gen.js` rebuilds
+parses every level, and re-solves a sample. `tests/play.html?levels=289,320,328`
+plays real levels through the real interface and checks the win card, the
+counters and the star rating, which is the check that catches an interface bug a
+solver can never see. `tools/gen.js` rebuilds
 `js/levels.js` from `tools/microban.txt` plus generated packs (it caches each
 pack under `tools/.cache/`, so a rerun continues rather than restarting).
 

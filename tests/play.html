@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ play-through</title></head>
+<body>
+<pre id="out">playing…</pre>
+<iframe id="frame" style="width:900px;height:760px;border:0"></iframe>
+<script type="module">
+// Plays real levels through the real UI: same input path a player uses, then
+// checks the win card and the counters. Solver-verified levels can still be
+// broken in the interface, and this is the check that catches that.
+import { parseLevel } from '../js/engine.js';
+import { solve } from '../js/solver.js';
+import { LEVELS } from '../js/levels.js';
+
+const params = new URLSearchParams(location.search);
+const wanted = (params.get('levels') || '289,320,328').split(',').map(Number);
+const lines = [];
+const out = document.getElementById('out');
+const frame = document.getElementById('frame');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const paint = () => { out.textContent = lines.join('\n'); };
+
+frame.src = '/index.html?lang=en&level=1';
+for (let i = 0; i < 80; i++) {
+  await sleep(100);
+  if (frame.contentWindow && frame.contentWindow.__sandouq) break;
+}
+const app = frame.contentWindow.__sandouq;
+if (!app) {
+  lines.push('FAIL  the game never booted in the frame');
+  paint();
+} else {
+  for (const n of wanted) {
+    const level = LEVELS[n - 1];
+    app.loadLevel(n - 1);
+    await sleep(60);
+    const parsed = parseLevel(level.rows);
+    const sol = solve(parsed, { player: parsed.player, boxes: parsed.boxes }, { maxNodes: 200000 });
+    if (!sol) {
+      lines.push(`FAIL  level ${n}: no solution`);
+      continue;
+    }
+    for (const d of sol.dirs) app.attemptMove(d);
+    await sleep(80);
+    const doc = frame.contentDocument;
+    const won = app.isSolved();
+    const card = doc.getElementById('win-card');
+    const cardShown = card && !card.hidden;
+    const stars = doc.getElementById('win-stars').textContent.trim();
+    const moves = doc.getElementById('stat-moves').textContent;
+    const pushes = doc.getElementById('stat-pushes').textContent;
+    const par = doc.getElementById('stat-par').textContent;
+    const ok = won && cardShown && Number(pushes) === sol.pushes && Number(par) === level.par;
+    lines.push(`${ok ? 'PASS' : 'FAIL'}  level ${n}: ${moves} moves, ${pushes} pushes (par ${par}), stars ${stars}, win card ${cardShown ? 'shown' : 'MISSING'}`);
+  }
+  paint();
+  window.__results = lines;
+}
+</script>
+</body>
+</html>

@@ -47,7 +47,7 @@ const TIERS = [
   { id: 'steady', quota: 50, boxes: [3, 4], par: [7, 11], size: [[7, 5], [10, 8]], seed: 202, nodes: 60000 },
   { id: 'tricky', quota: 50, boxes: [4, 5], par: [12, 17], size: [[8, 6], [11, 8]], seed: 303, nodes: 80000 },
   { id: 'deep', quota: 40, room: 'lattice', boxes: [4, 6], par: [18, 32], size: [[11, 11], [14, 14]], seed: 404, nodes: 150000 },
-  { id: 'master', quota: 8, room: 'lattice', boxes: [5, 7], par: [33, 60], size: [[14, 14], [17, 17]], seed: 505, nodes: 200000 },
+  { id: 'master', quota: 8, room: 'lattice', boxes: [8, 10], par: [32, 60], size: [[15, 15], [19, 19]], seed: 505, nodes: 220000, roomMs: 14000 },
 ];
 
 const DEADLINE = Number(process.env.GEN_DEADLINE || 60) * 1000 + Date.now();
@@ -436,7 +436,7 @@ function generatedTier(tier, seen) {
     let walk = { player: pick(rng, free), boxes: new Set(goalCells), pulls: 0 };
     const roomStart = Date.now();
     for (let chunk = 0; chunk < 40; chunk++) {
-      if (outOfTime() || Date.now() - roomStart > 4500) break;
+      if (outOfTime() || Date.now() - roomStart > (tier.roomMs || 4500)) break;
       walk = reverseWalk(rng, g, walk, k * 2 + 4, dist, dead, goals);
       // A pull becomes a push when the walk is reversed, so the optimal push
       // count can never exceed the number of pulls. Skip solving until the walk
