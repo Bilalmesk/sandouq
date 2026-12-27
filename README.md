@@ -84,6 +84,19 @@ pack under `tools/.cache/`, so a rerun continues rather than restarting).
 
 ## Leaderboard
 
+Two boards, same shape.
+
+**On this device** needs no network and no account. Every solve records a time,
+moves and pushes under the current player name; the name can be changed in the
+panel, so a second person on the same browser makes a real second entry. Each
+level shows the best time, who got there first, and where the current player
+stands: rank out of the field, plus a percentile once there are eight players
+and rank alone below that. `tests/compare.html` proves it survives a reload.
+
+**Everyone** is the GitHub board described below. When sign-in is wired, the
+local records are what gets posted, so nothing is retyped.
+
+
 Scores live in a second repo, `Bilalmesk/sandouq-scores`, one issue per entry
 labelled `score`, read through the public GitHub API. Each entry carries the
 level, the full move list and the reported time.

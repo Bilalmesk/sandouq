@@ -224,6 +224,7 @@ function updateHud() {
   $('stat-time').textContent = lb.formatClock(elapsed);
   const best = (store.best || {})[levelIndex];
   $('stat-best').textContent = best ? lb.formatClock(best.time) : '–';
+  updateStanding();
 }
 
 function loadLevel(index, opts = {}) {
@@ -262,6 +263,72 @@ function stopTimer() {
   timerId = 0;
 }
 
+// ------------------------------------------------------- local player records
+// The board has one shape whether the entries come from this device or from the
+// scores repo. Local entries are written in the same record format as the ones
+// posted to GitHub, so wiring sign-in later posts what is already here.
+function profileName() {
+  return store.profile || 'You';
+}
+
+function localEntries() {
+  const all = store.local || {};
+  const out = [];
+  for (const [name, levels] of Object.entries(all)) {
+    for (const [idx, e] of Object.entries(levels)) {
+      out.push({
+        level: Number(idx) + 1,
+        login: name,
+        timeMs: e.timeMs,
+        movesCount: e.moves,
+        pushes: e.pushes,
+        ts: e.at,
+        issue: -1,
+        moves: e.moveList || '',
+        local: true,
+      });
+    }
+  }
+  return out;
+}
+
+function localBoard(sort = 'time') {
+  return lb.boardFor(localEntries(), levelIndex, profileName(), sort);
+}
+
+function recordEntry(index, entry) {
+  const name = profileName();
+  store.local = store.local || {};
+  store.local[name] = store.local[name] || {};
+  const prev = store.local[name][index];
+  if (!prev || entry.timeMs < prev.timeMs) store.local[name][index] = entry;
+  saveStore();
+}
+
+function standingHeadline(board) {
+  if (!board.mine) return t(lang, 'notOnBoard');
+  if (board.total < 2) return t(lang, 'onlyYou');
+  return t(lang, 'rankLine', { rank: board.rank, total: board.total });
+}
+
+function standingDetail(board) {
+  if (!board.mine) return '';
+  if (board.total < 2) return '';
+  if (board.percentile === null) return t(lang, 'tooFew', { n: board.total });
+  return t(lang, 'aheadLine', { pct: board.percentile });
+}
+
+function updateStanding() {
+  const el = $('standing-line');
+  if (!el) return;
+  const board = localBoard();
+  const bits = [standingHeadline(board), standingDetail(board)].filter(Boolean);
+  if (board.first) {
+    bits.push(t(lang, 'firstSolver') + ': ' + board.first.login);
+  }
+  el.textContent = bits.join(' · ');
+}
+
 function starsFor(pushes, par) {
   const p = Math.max(1, par);
   if (pushes <= p + Math.ceil(p * 0.1)) return 3;
@@ -286,6 +353,9 @@ function attemptMove(dir) {
 }
 
 function finishLevel() {
+  // The interval only ticks four times a second, so take the exact time now
+  // rather than recording a value up to 250ms stale.
+  if (running) elapsed = Date.now() - startAt;
   stopTimer();
   solvedThisRun = true;
   const stars = starsFor(state.pushes, LEVELS[levelIndex].par);
@@ -301,9 +371,17 @@ function finishLevel() {
   }
   $('win-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('win-body').textContent = t(lang, 'solvedBody', { par: LEVELS[levelIndex].par });
+  recordEntry(levelIndex, {
+    timeMs: elapsed,
+    moves: state.moves,
+    pushes: state.pushes,
+    at: Date.now(),
+    moveList: moveList.join(''),
+  });
   $('win-best').hidden = !isBest;
   $('win-card').hidden = false;
   updateHud();
+  updateStanding();
 }
 
 function undoMove() {
@@ -511,46 +589,69 @@ function renderAbout() {
 
 function renderScores() {
   sheetTitle.textContent = t(lang, 'leaderboard') + ' · ' + t(lang, 'level') + ' ' + (levelIndex + 1);
-  const head = `<div class="field"><button class="btn ${scoreState.sort === 'time' ? 'primary' : 'ghost'}" data-sort="time">${t(lang, 'time')} <span class="mp">(${t(lang, 'reported')})</span></button><button class="btn ${scoreState.sort === 'pushes' ? 'primary' : 'ghost'}" data-sort="pushes">${t(lang, 'pushes')} <span class="mp">(${t(lang, 'verified')})</span></button></div>`;
-  const body = [];
-  body.push(head);
+  const parts = [];
+
+  // On this device: works with no network, and holds the same records that go
+  // to GitHub, so the comparison reads the same either way.
+  const local = localBoard(scoreState.sort);
+  parts.push(`<p class="section-title">${t(lang, 'localBoard')}</p>`);
+  if (!local.ranked.length) {
+    parts.push(`<p class="empty">${t(lang, 'noScores')}</p>`);
+  } else {
+    parts.push('<div class="board-list">');
+    local.fastest.forEach((entry, i) => {
+      parts.push(
+        `<div class="board-row${entry.login === profileName() ? ' you' : ''}"><span class="pos">${i + 1}</span><span class="who">${escapeHtml(entry.login)}</span><span class="tm">${lb.formatClock(entry.timeMs)}</span><span class="mp">${entry.pushes}p · ${entry.movesCount}m</span></div>`
+      );
+    });
+    parts.push('</div>');
+    if (local.first) {
+      parts.push(
+        `<p class="note">${t(lang, 'firstSolver')}: ${escapeHtml(local.first.login)} · ${new Date(local.first.ts).toLocaleDateString(lang === 'ar' ? 'ar' : undefined)}</p>`
+      );
+    }
+    parts.push(
+      `<div class="standing"><div class="big">${standingHeadline(local)}</div>${standingDetail(local) ? `<p class="note">${standingDetail(local)}</p>` : ''}</div>`
+    );
+  }
+  parts.push(`<p class="note">${t(lang, 'localNote')}</p>`);
+  parts.push(
+    `<div class="field"><input id="profile-input" value="${escapeHtml(profileName())}" aria-label="${t(lang, 'playingAs')}"><button class="btn" id="btn-profile">${t(lang, 'playingAs')}</button></div>`
+  );
+
+  // Everyone: the GitHub board, once it can be reached.
+  parts.push(`<p class="section-title">${t(lang, 'globalBoard')}</p>`);
+  parts.push(
+    `<div class="field"><button class="btn ${scoreState.sort === 'time' ? 'primary' : 'ghost'}" data-sort="time">${t(lang, 'time')} <span class="mp">(${t(lang, 'reported')})</span></button><button class="btn ${scoreState.sort === 'pushes' ? 'primary' : 'ghost'}" data-sort="pushes">${t(lang, 'pushes')} <span class="mp">(${t(lang, 'verified')})</span></button></div>`
+  );
   if (scoreState.status === 'loading') {
-    body.push(`<p class="empty">${t(lang, 'loading')}</p>`);
+    parts.push(`<p class="empty">${t(lang, 'loading')}</p>`);
   } else if (scoreState.status === 'error') {
-    body.push(`<p class="empty">${t(lang, 'scoresError')}</p>`);
-    body.push(`<p class="note">${scoreState.error}</p>`);
+    parts.push(`<p class="empty">${t(lang, 'scoresError')}</p><p class="note">${escapeHtml(scoreState.error)}</p>`);
   } else {
     const board = lb.boardFor(scoreState.entries, levelIndex, me, scoreState.sort);
     if (!board.ranked.length) {
-      body.push(`<p class="empty">${t(lang, 'noScores')}</p>`);
+      parts.push(`<p class="empty">${t(lang, 'noScores')}</p>`);
     } else {
-      body.push(`<p class="section-title">${t(lang, 'fastest')}</p><div class="board-list">`);
+      parts.push('<div class="board-list">');
       board.fastest.forEach((entry, i) => {
-        body.push(
+        parts.push(
           `<div class="board-row${entry.login === me ? ' you' : ''}"><span class="pos">${i + 1}</span><span class="who">${escapeHtml(entry.login)}</span><span class="tm">${lb.formatClock(entry.timeMs)}</span><span class="mp">${entry.pushes}p · ${entry.movesCount}m <button class="btn tiny" data-watch="${entry.issue}">${t(lang, 'replay')}</button></span></div>`
         );
       });
-      body.push('</div>');
+      parts.push('</div>');
       if (board.first) {
-        body.push(`<p class="section-title">${t(lang, 'firstSolver')}</p><p>${escapeHtml(board.first.login)} · ${new Date(board.first.ts).toLocaleDateString(lang === 'ar' ? 'ar' : undefined)}</p>`);
-      }
-      body.push(`<p class="section-title">${t(lang, 'yourStanding')}</p>`);
-      if (!board.mine) {
-        body.push(`<p class="empty">${t(lang, 'notOnBoard')}</p>`);
-      } else {
-        body.push(
-          `<div class="standing"><div class="big">${lb.formatClock(board.mine.timeMs)}</div><div>${t(lang, 'rankLine', { rank: board.rank, total: board.total })}</div>${
-            board.percentile === null
-              ? `<p class="note">${t(lang, 'tooFew', { n: board.total })}</p>`
-              : `<p class="note">${t(lang, 'aheadLine', { pct: board.percentile })}</p>`
-          }<p class="note">${board.mine.pushes} ${t(lang, 'pushes')} · ${board.mine.movesCount} ${t(lang, 'moves')}</p></div>`
+        parts.push(
+          `<p class="note">${t(lang, 'firstSolver')}: ${escapeHtml(board.first.login)} · ${new Date(board.first.ts).toLocaleDateString(lang === 'ar' ? 'ar' : undefined)}</p>`
         );
       }
+      parts.push(`<div class="standing"><div class="big">${standingHeadline(board)}</div>${standingDetail(board) ? `<p class="note">${standingDetail(board)}</p>` : ''}</div>`);
     }
-    body.push(`<p class="note">${t(lang, 'verifyFirst')} ${t(lang, 'scoresNote')}</p>`);
-    body.push(postBlock());
+    parts.push(`<p class="note">${t(lang, 'verifyFirst')} ${t(lang, 'scoresNote')}</p>`);
+    parts.push(postBlock());
   }
-  sheetBody.innerHTML = body.join('');
+
+  sheetBody.innerHTML = parts.join('');
   for (const btn of sheetBody.querySelectorAll('[data-sort]')) {
     btn.addEventListener('click', () => {
       scoreState.sort = btn.dataset.sort;
@@ -561,6 +662,19 @@ function renderScores() {
     btn.addEventListener('click', () => {
       const entry = scoreState.entries.find((e) => e.issue === Number(btn.dataset.watch));
       if (entry) replayEntry(entry);
+    });
+  }
+  const profileBtn = $('btn-profile');
+  if (profileBtn) {
+    profileBtn.addEventListener('click', () => {
+      const input = $('profile-input');
+      const name = (input.value || '').trim().slice(0, 24);
+      if (!name) return;
+      store.profile = name;
+      saveStore();
+      updateStanding();
+      renderScores();
+      flashNote(t(lang, 'profileSet'));
     });
   }
   wireAuth();
@@ -806,6 +920,14 @@ window.__sandouq = {
   isSolved: () => solvedThisRun,
   finishLevel,
   dailyIndex,
+  localBoard: (sort) => localBoard(sort),
+  setProfile: (name) => {
+    store.profile = name;
+    saveStore();
+    updateStanding();
+  },
+  profile: () => profileName(),
+  standing: () => ($('standing-line') || {}).textContent || '',
   verifyAll: (solverSolve) => {
     const out = [];
     LEVELS.forEach((l, i) => {

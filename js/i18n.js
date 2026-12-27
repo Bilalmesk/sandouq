@@ -78,6 +78,13 @@ export const STRINGS = {
     chooseLevel: 'Choose a level',
     collectionProgress: '{done}/{total}',
     scoresNote: 'Times are reported by the player and cannot be proven from a move list; moves and pushes are replayed and checked.',
+    localBoard: 'On this device',
+    localNote: 'Kept in this browser. These are the same records that go to the global board once sign-in is wired, so nothing is retyped later.',
+    onlyYou: 'Only your time so far — 1 of 1.',
+    playingAs: 'Playing as',
+    profileSet: 'Name saved. Times you set from now on are recorded under it.',
+    firstSolveYou: 'Your first solve of this level:',
+    globalBoard: 'Everyone',
   },
   ar: {
     tagline: 'دَفع الصناديق إلى العلامات',
@@ -156,6 +163,13 @@ export const STRINGS = {
     chooseLevel: 'اختر مرحلة',
     collectionProgress: '{done}/{total}',
     scoresNote: 'الأوقات يصرّح بها اللاعب ولا يمكن إثباتها من قائمة الحركات؛ أما الحركات والدفعات فتُعاد وتُتحقَّق.',
+    localBoard: 'على هذا الجهاز',
+    localNote: 'محفوظة في هذا المتصفح. وهي نفس السجلات التي ستُرسل إلى القائمة العامة عند ربط تسجيل الدخول، فلا يُعاد إدخال شيء لاحقًا.',
+    onlyYou: 'وقتك وحده حتى الآن — ١ من ١.',
+    playingAs: 'الاسم',
+    profileSet: 'حُفظ الاسم. الأوقات التي تسجّلها من الآن تُنسب إليه.',
+    firstSolveYou: 'أول إنجاز لك لهذه المرحلة:',
+    globalBoard: 'الجميع',
   },
 };
 

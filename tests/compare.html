@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ comparison check</title></head>
+<body>
+<pre id="out">running…</pre>
+<iframe id="frame" style="width:900px;height:700px;border:0"></iframe>
+<script type="module">
+// Proves the player-comparison records survive a reload: two players set times
+// on the same level, the page reloads, and the stored times, the ranking and the
+// first-solver fact are all still there.
+import { parseLevel } from '../js/engine.js';
+import { solve } from '../js/solver.js';
+import { LEVELS } from '../js/levels.js';
+
+const lines = [];
+const out = document.getElementById('out');
+const frame = document.getElementById('frame');
+const paint = () => { out.textContent = lines.join('\n'); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, cond, extra = '') => lines.push(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+
+async function boot() {
+  frame.src = '/index.html?lang=en&level=1';
+  for (let i = 0; i < 100; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) return frame.contentWindow.__sandouq;
+  }
+  return null;
+}
+
+async function play(app, levelNumber) {
+  app.loadLevel(levelNumber - 1);
+  await sleep(60);
+  const parsed = parseLevel(LEVELS[levelNumber - 1].rows);
+  const sol = solve(parsed, { player: parsed.player, boxes: parsed.boxes }, { maxNodes: 200000 });
+  for (const d of sol.dirs) app.attemptMove(d);
+  await sleep(60);
+  return sol;
+}
+
+let app = await boot();
+if (!app) {
+  check('the game booted', false);
+  paint();
+} else {
+  await play(app, 1);
+  await play(app, 2);
+  const board1 = app.localBoard('time');
+  check('player one has a time on level 2', Boolean(board1.mine), board1.mine ? board1.mine.timeMs + 'ms' : 'none');
+  const firstTime = board1.mine ? board1.mine.timeMs : 0;
+
+  app.setProfile('Guest');
+  await sleep(1200);
+  await play(app, 2);
+  const board2 = app.localBoard('time');
+  check('two players are on the board', board2.total === 2, `total ${board2.total}`);
+  check('the faster time ranks first', board2.ranked[0] && board2.ranked[0].login === 'You', board2.ranked.map((e) => e.login).join(','));
+  check('the current player sees their own rank', board2.mine && board2.mine.login === 'Guest' && board2.rank === 2, `rank ${board2.rank} of ${board2.total}`);
+  check('first solver is the earlier record', board2.first && board2.first.login === 'You', board2.first ? board2.first.login : 'none');
+  const beforeReload = board2.ranked.map((e) => `${e.login}:${e.timeMs}`).join('|');
+  const standingBefore = app.standing();
+  check('the comparison line reads as a standing', standingBefore.length > 0, standingBefore.slice(0, 80));
+
+  frame.contentWindow.location.reload();
+  app = null;
+  for (let i = 0; i < 120 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  check('the game came back after a reload', Boolean(app));
+  if (app) {
+    app.loadLevel(1);
+    await sleep(120);
+    const after = app.localBoard('time');
+    const afterReload = after.ranked.map((e) => `${e.login}:${e.timeMs}`).join('|');
+    check('stored times survive the reload', afterReload === beforeReload, afterReload);
+    check('the ranking survives the reload', after.ranked[0] && after.ranked[0].login === 'You' && after.total === 2);
+    check('the profile survives the reload', app.profile() === 'Guest', app.profile());
+    check('the comparison line is there after the reload', app.standing().length > 0, app.standing().slice(0, 80));
+    check('level 2 kept its own best, not level 1\'s', after.ranked[0] && after.ranked[0].timeMs >= firstTime);
+  }
+  paint();
+  window.__results = lines;
+}
+</script>
+</body>
+</html>

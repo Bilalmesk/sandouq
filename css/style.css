@@ -106,6 +106,7 @@ html[dir="rtl"] body { letter-spacing: 0; }
 .stats dt { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
 .stats dd { margin: 2px 0 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+.standing-line { margin: 0; font-size: 13px; color: var(--ink-soft); min-height: 18px; }
 .board-wrap { position: relative; max-width: 100%; display: flex; align-items: center; justify-content: center; min-height: 260px; }
 .board {
   position: relative;
