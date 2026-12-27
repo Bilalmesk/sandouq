@@ -3,7 +3,7 @@
 A box-pushing puzzle game for the browser. Push every crate onto its mark. You
 can push a box, never pull one, and a box against a corner is stuck for good.
 
-- **288 levels**, each one solved by a solver before it shipped, ordered by how
+- **328 levels**, each one solved by a solver before it shipped, ordered by how
   many pushes the solver needs.
 - **English and Arabic**, with a real right-to-left layout rather than a
   translated skin.
@@ -32,18 +32,31 @@ the pad under it.
 | First Steps | 50 | generated, par 3-6 |
 | Steady Hands | 50 | generated, par 7-11 |
 | Tricky Turns | 50 | generated, par 12-17 |
+| Deep Cuts | 40 | generated, par 18-31 |
 
-**288 shipped.** Two harder packs, Deep Cuts (par 18-24) and Mastery (par 25+),
-are not shipped yet: with the generator's current search budget no candidate
-landed in those bands, so they are empty rather than padded with easy levels
-wearing a hard label. The bands are reachable in principle (a level's optimal
-push count can never exceed the number of pulls in the walk that built it), the
-generator is instrumented to try for them, and `tools/gen.js` resumes from
-`tools/.cache/` when it is given a longer run. Microban has 155 levels in the author's file; 17 of them are
-not shipped because this project's verifier could not confirm them inside its
-search budget (they are the large many-box ones). Shipping a level that might
-not be finishable is worse than shipping fewer, so they are out rather than
-unchecked. `tools/microban.txt` keeps the source file as downloaded.
+**328 shipped.** Mastery (par 32+) is not shipped: the generator has not landed a
+single level in that band yet, so the pack is empty rather than padded. Details
+of how the bands were reached, because the numbers are the honest part:
+
+- Levels are built backwards from a solved position and the reverse walk is a
+  guaranteed solution, so nothing is shipped unless the solver then solves it and
+  reports the same push count that is stored as par.
+- Random walks in open rooms top out at par 16. That is a property of the
+  construction, not of the search budget: adding time only produced more levels
+  under the band, never above it.
+- What did work was the room shape. Open rooms let a box be routed straight to
+  its mark; rooms two cells wide joined by two-wide doorways force the routing to
+  go the long way, and par 18-31 became reachable. One-cell mazes were tried
+  first and failed: in a one-cell corridor almost every cell is statically dead
+  for a box, so the walk cannot place boxes at all.
+- Mastery needs the same treatment at a larger size. It is unfinished work, not
+  a claim.
+
+Microban has 155 levels in the author's file; 17 are not shipped because this
+project's verifier could not confirm them inside its search budget (the large
+many-box ones). Shipping a level that might not be finishable is worse than
+shipping fewer, so they are out rather than unchecked. `tools/microban.txt` keeps
+the source file as downloaded.
 
 Generated levels are built backwards: start from a solved position, pull boxes
 off their goals, and the reverse of that walk is a guaranteed solution. Each

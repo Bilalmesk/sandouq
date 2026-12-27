@@ -736,7 +736,18 @@ function dailyIndex() {
     h ^= ch.charCodeAt(0);
     h = Math.imul(h, 16777619);
   }
-  return Math.abs(h) % LEVELS.length;
+  // Draw from the hardest pack that has levels, so the daily stays a real
+  // puzzle as the packs fill, instead of drifting into the easy end.
+  let start = 0;
+  let count = LEVELS.length;
+  let acc = 0;
+  for (const col of COLLECTIONS) {
+    if (col.count <= 0) continue;
+    start = acc;
+    count = col.count;
+    acc += col.count;
+  }
+  return start + (Math.abs(h) % count);
 }
 
 function route() {
