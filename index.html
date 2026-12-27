@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SANDOUQ — صندوق</title>
+<meta name="description" content="A box-pushing puzzle game: push every crate onto its mark. Hundreds of verified levels, English and Arabic.">
+<meta name="theme-color" content="#f2ece1">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#board" data-i18n="play">Play</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">SANDOUQ</span>
+    <span class="brand-ar" aria-hidden="true">صندوق</span>
+  </div>
+  <nav class="topbar-actions">
+    <button class="btn ghost" id="btn-levels" data-i18n="levels">Levels</button>
+    <button class="btn ghost" id="btn-scores" data-i18n="leaderboard">Leaderboard</button>
+    <button class="btn icon" id="btn-theme" title="Theme" data-i18n-title="theme">◐</button>
+    <button class="btn icon lang" id="btn-lang" data-i18n="language">العربية</button>
+  </nav>
+</header>
+
+<main class="stage">
+  <section class="play" id="play">
+    <div class="hud">
+      <div class="hud-left">
+        <p class="collection" id="hud-collection">Microban</p>
+        <h1 class="level-title"><span data-i18n="level">Level</span> <span id="hud-number">1</span></h1>
+      </div>
+      <dl class="stats">
+        <div><dt data-i18n="moves">Moves</dt><dd id="stat-moves">0</dd></div>
+        <div><dt data-i18n="pushes">Pushes</dt><dd id="stat-pushes">0</dd></div>
+        <div><dt data-i18n="time">Time</dt><dd id="stat-time">0:00</dd></div>
+        <div><dt data-i18n="par">Par</dt><dd id="stat-par">–</dd></div>
+        <div><dt data-i18n="best">Best</dt><dd id="stat-best">–</dd></div>
+      </dl>
+    </div>
+
+    <div class="board-wrap" id="board-wrap">
+      <div class="board" id="board" tabindex="0" role="application" aria-label="Puzzle board"></div>
+      <div class="hint-arrow" id="hint-arrow" hidden><span></span></div>
+      <div class="replay-banner" id="replay-banner" hidden>
+        <span id="replay-text" data-i18n="replaying">Replaying a solution</span>
+        <button class="btn tiny" id="btn-stop-replay" data-i18n="close">Close</button>
+      </div>
+      <div class="win-card" id="win-card" hidden>
+        <h2 data-i18n="solvedTitle">Solved</h2>
+        <div class="win-stars" id="win-stars"></div>
+        <p id="win-body"></p>
+        <p class="win-best" id="win-best" hidden data-i18n="newBest">New personal best</p>
+        <div class="win-actions">
+          <button class="btn primary" id="btn-win-next" data-i18n="next">Next</button>
+          <button class="btn ghost" id="btn-win-scores" data-i18n="leaderboard">Leaderboard</button>
+          <button class="btn ghost" id="btn-win-replay" data-i18n="restart">Restart</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="btn-undo" data-i18n="undo">Undo</button>
+      <button class="btn" id="btn-restart" data-i18n="restart">Restart</button>
+      <button class="btn" id="btn-hint" data-i18n="hint">Hint</button>
+      <button class="btn primary" id="btn-next" data-i18n="next">Next</button>
+    </div>
+
+    <div class="dpad" id="dpad" aria-hidden="false">
+      <button class="pad up" data-dir="0" aria-label="Up">▲</button>
+      <button class="pad left" data-dir="3" aria-label="Left">◀</button>
+      <button class="pad down" data-dir="2" aria-label="Down">▼</button>
+      <button class="pad right" data-dir="1" aria-label="Right">▶</button>
+    </div>
+  </section>
+</main>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-backdrop" data-close-sheet></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <header class="sheet-head">
+      <h2 id="sheet-title">Levels</h2>
+      <button class="btn icon" id="btn-close-sheet" data-close-sheet aria-label="Close">✕</button>
+    </header>
+    <div class="sheet-body" id="sheet-body"></div>
+  </div>
+</div>
+
+<footer class="foot">
+  <p><span data-i18n="tagline">push the boxes onto the marks</span> · <span id="foot-count"></span></p>
+</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

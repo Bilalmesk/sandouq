@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ checks</title></head>
+<body>
+<pre id="out">running…</pre>
+<script type="module">
+import { LEVELS, COLLECTIONS } from '../js/levels.js';
+import { parseLevel, createState, move, undo, isSolved, replay } from '../js/engine.js';
+import { solve, verifyDirs } from '../js/solver.js';
+
+const lines = [];
+const check = (name, cond, extra = '') => lines.push(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+const draw = () => { document.getElementById('out').textContent = lines.join('\n'); };
+
+// --- engine ---------------------------------------------------------------
+const tiny = parseLevel(['#####', '#@$.#', '#####']);
+let st = createState(tiny);
+check('a push moves the box and counts once', move(st, 1) && st.pushes === 1 && st.moves === 1);
+check('the level is solved when the box lands on the goal', isSolved(st));
+undo(st);
+check('undo restores player, box and counters', st.pushes === 0 && st.moves === 0 && [...st.boxes][0] === 7 && st.player === 6);
+check('walls block movement', move(st, 0) === false && move(st, 3) === false);
+const two = parseLevel(['######', '#@$$.#', '######']);
+let st2 = createState(two);
+check('a box cannot be pushed into another box', move(st2, 1) === false);
+check('a box cannot be pulled', (() => {
+  const s = createState(parseLevel(['#######', '#@$ . #', '#######']));
+  move(s, 1); // push box right
+  const before = [...s.boxes][0];
+  move(s, 3); // step back left
+  return [...s.boxes][0] === before;
+})());
+
+// --- every level parses and is replayable ---------------------------------
+let parseBad = 0;
+let boxMismatch = 0;
+for (const l of LEVELS) {
+  const lv = parseLevel(l.rows);
+  const goals = lv.goals.reduce((a, b) => a + b, 0);
+  if (lv.player < 0 || !lv.boxes.length) parseBad++;
+  if (goals !== lv.boxes.length) boxMismatch++;
+}
+check('every level parses with a player and boxes', parseBad === 0, `bad: ${parseBad}`);
+check('every level has one goal per box', boxMismatch === 0, `mismatched: ${boxMismatch}`);
+check('level count is far above a 50-level collection', LEVELS.length > 150, `${LEVELS.length} levels`);
+check('collections declare honest counts', COLLECTIONS.reduce((a, c) => a + c.count, 0) === LEVELS.length);
+
+// --- solver agreement on a sample (full pass: node tools/verify.js) -------
+const sample = [];
+for (let i = 0; i < LEVELS.length; i += Math.max(1, Math.floor(LEVELS.length / 24))) sample.push(i);
+let solved = 0;
+const bad = [];
+const t0 = performance.now();
+for (const i of sample) {
+  const lv = parseLevel(LEVELS[i].rows);
+  const sol = solve(lv, { player: lv.player, boxes: lv.boxes }, { maxNodes: 150000 });
+  if (!sol) { bad.push(`${i + 1}:unsolved`); continue; }
+  if (!verifyDirs(lv, { player: lv.player, boxes: lv.boxes }, sol.dirs).ok) { bad.push(`${i + 1}:replay`); continue; }
+  if (sol.pushes !== LEVELS[i].par) { bad.push(`${i + 1}:par ${LEVELS[i].par}!=${sol.pushes}`); continue; }
+  solved++;
+}
+const ms = Math.round(performance.now() - t0);
+check(`solver re-confirms ${sample.length} sampled levels`, solved === sample.length, bad.length ? bad.join(' ') : `${ms}ms`);
+
+// --- replay rejects a fake solution --------------------------------------
+const lv0 = parseLevel(LEVELS[0].rows);
+check('replay rejects an invented move list', replay(lv0, 'URDLURDL').solved === false);
+
+draw();
+window.__results = lines;
+</script>
+</body>
+</html>

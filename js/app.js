@@ -1,0 +1,805 @@
+// app.js — the whole game: board rendering, input, progress, levels, scores.
+import { COLLECTIONS, LEVELS } from './levels.js';
+import { parseLevel, createState, move, undo, isSolved, DIR_CHARS } from './engine.js';
+import { solve } from './solver.js';
+import { t } from './i18n.js';
+import { TOKEN_KEY, GITHUB_CLIENT_ID, DEVICE_PROXY } from './config.js';
+import * as lb from './leaderboard.js';
+
+const STORE_KEY = 'sandouq.v1';
+const DX = [0, 1, 0, -1];
+const DY = [-1, 0, 1, 0];
+
+const $ = (id) => document.getElementById(id);
+const boardEl = $('board');
+const boardWrap = $('board-wrap');
+const sheet = $('sheet');
+const sheetBody = $('sheet-body');
+const sheetTitle = $('sheet-title');
+
+let store = loadStore();
+let lang = store.lang || ((navigator.language || 'en').toLowerCase().startsWith('ar') ? 'ar' : 'en');
+let theme = store.theme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+let levelIndex = clampLevel(store.lastLevel || 0);
+let level = parseLevel(LEVELS[levelIndex].rows);
+let state = createState(level);
+let moveList = [];
+let tiles = [];
+let boxEls = [];
+let boxCells = [];
+let playerEl = null;
+let running = false;
+let startAt = 0;
+let elapsed = 0;
+let timerId = 0;
+let solvedThisRun = false;
+let loaded = false;
+let replaying = false;
+let sheetView = null;
+let me = store.login || '';
+let scoreState = { status: 'idle', entries: [], error: '', sort: 'time', rejected: 0 };
+
+// ---------------------------------------------------------------- storage
+function loadStore() {
+  try {
+    return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+function saveStore() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  } catch {
+    /* private mode: play still works */
+  }
+}
+function clampLevel(i) {
+  return Math.max(0, Math.min(LEVELS.length - 1, Number(i) || 0));
+}
+
+// ---------------------------------------------------------------- i18n
+function applyI18n() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(lang, el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(lang, el.dataset.i18nTitle);
+  $('foot-count').textContent = t(lang, 'solvedCount', {
+    done: Object.keys(store.best || {}).length,
+    total: LEVELS.length,
+  });
+  updateHud();
+  if (sheetView) renderSheet();
+}
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#14161a' : '#f2ece1');
+}
+
+// ---------------------------------------------------------------- board
+function insideCells(lv) {
+  const { w, h, walls } = lv;
+  const inside = new Uint8Array(w * h);
+  const stack = [lv.player];
+  inside[lv.player] = 1;
+  while (stack.length) {
+    const c = stack.pop();
+    const x = c % w;
+    const y = (c - x) / w;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DX[d];
+      const ny = y + DY[d];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const nc = ny * w + nx;
+      if (walls[nc] || inside[nc]) continue;
+      inside[nc] = 1;
+      stack.push(nc);
+    }
+  }
+  return inside;
+}
+
+function buildBoard() {
+  boardEl.textContent = '';
+  tiles = [];
+  const lv = level;
+  const inside = insideCells(lv);
+  const frag = document.createDocumentFragment();
+  const nearInside = (x, y) => {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= lv.w || ny >= lv.h) continue;
+        if (inside[ny * lv.w + nx]) return true;
+      }
+    }
+    return false;
+  };
+  for (let y = 0; y < lv.h; y++) {
+    for (let x = 0; x < lv.w; x++) {
+      const i = y * lv.w + x;
+      let cls = '';
+      if (inside[i]) cls = 'cell floor' + ((x + y) & 1 ? ' alt' : '') + (lv.goals[i] ? ' goal' : '');
+      else if (lv.walls[i] && nearInside(x, y)) cls = 'cell wall';
+      if (!cls) continue;
+      const el = document.createElement('div');
+      el.className = cls;
+      el.dataset.x = x;
+      el.dataset.y = y;
+      tiles.push(el);
+      frag.appendChild(el);
+    }
+  }
+  boardEl.appendChild(frag);
+  resetPieces();
+}
+
+function resetPieces() {
+  for (const el of boxEls) el.remove();
+  boxCells = [...state.boxes];
+  boxEls = boxCells.map(() => {
+    const el = document.createElement('div');
+    el.className = 'piece box';
+    boardEl.appendChild(el);
+    return el;
+  });
+  if (!playerEl) {
+    playerEl = document.createElement('div');
+    playerEl.className = 'piece player';
+    boardEl.appendChild(playerEl);
+  }
+  layout();
+}
+
+function place(el, x, y, cell, pad, inset) {
+  const size = cell - inset * 2;
+  el.style.width = size + 'px';
+  el.style.height = size + 'px';
+  el.style.transform = `translate(${pad + x * cell + inset}px, ${pad + y * cell + inset}px)`;
+}
+
+function layout() {
+  const lv = level;
+  const rect = boardWrap.getBoundingClientRect();
+  const availW = (rect.width || window.innerWidth) - 8;
+  const availH = Math.max(200, window.innerHeight - rect.top - 170);
+  const pad = 10;
+  const cell = Math.max(16, Math.min(62, Math.floor(Math.min((availW - pad * 2) / lv.w, (availH - pad * 2) / lv.h))));
+  boardEl.style.width = lv.w * cell + pad * 2 + 'px';
+  boardEl.style.height = lv.h * cell + pad * 2 + 'px';
+  for (const el of tiles) place(el, +el.dataset.x, +el.dataset.y, cell, pad, 1);
+  const pw = cell;
+  for (let i = 0; i < boxEls.length; i++) {
+    const c = boxCells[i];
+    place(boxEls[i], c % lv.w, (c - (c % lv.w)) / lv.w, cell, pad, 2);
+    boxEls[i].classList.toggle('on', Boolean(lv.goals[c]));
+    boxEls[i].style.zIndex = '2';
+  }
+  const px = state.player % lv.w;
+  place(playerEl, px, (state.player - px) / lv.w, cell, pad, Math.max(2, Math.round(pw * 0.14)));
+  playerEl.style.zIndex = '3';
+}
+
+function syncPieces() {
+  const lv = level;
+  const cell = parseFloat(boardEl.style.width) ? null : null;
+  // reuse the last computed geometry: read it back from the player element
+  const box = boxEls[0];
+  const size = box ? parseFloat(box.style.width) : 0;
+  const total = parseFloat(boardEl.style.width) || 0;
+  const gridW = lv.w;
+  const cellSize = total ? (total - 20) / gridW : size + 4;
+  const pad = 10;
+  for (let i = 0; i < boxEls.length; i++) {
+    const c = boxCells[i];
+    place(boxEls[i], c % lv.w, (c - (c % lv.w)) / lv.w, cellSize, pad, 2);
+    boxEls[i].classList.toggle('on', Boolean(lv.goals[c]));
+  }
+  const px = state.player % lv.w;
+  place(playerEl, px, (state.player - px) / lv.w, cellSize, pad, Math.max(2, Math.round(cellSize * 0.14)));
+}
+
+// ---------------------------------------------------------------- hud + level flow
+function collectionFor(index) {
+  let acc = 0;
+  for (const c of COLLECTIONS) {
+    if (c.count <= 0) continue;
+    if (index < acc + c.count) return c;
+    acc += c.count;
+  }
+  return COLLECTIONS[0];
+}
+
+function updateHud() {
+  const col = collectionFor(levelIndex);
+  $('hud-collection').textContent = col.name[lang] || col.name.en;
+  $('hud-number').textContent = String(levelIndex + 1);
+  $('stat-moves').textContent = String(state.moves);
+  $('stat-pushes').textContent = String(state.pushes);
+  $('stat-par').textContent = String(LEVELS[levelIndex].par);
+  $('stat-time').textContent = lb.formatClock(elapsed);
+  const best = (store.best || {})[levelIndex];
+  $('stat-best').textContent = best ? lb.formatClock(best.time) : '–';
+}
+
+function loadLevel(index, opts = {}) {
+  stopReplay();
+  levelIndex = clampLevel(index);
+  level = parseLevel(LEVELS[levelIndex].rows);
+  state = createState(level);
+  moveList = [];
+  solvedThisRun = false;
+  elapsed = 0;
+  stopTimer();
+  $('win-card').hidden = true;
+  $('hint-arrow').hidden = true;
+  buildBoard();
+  loaded = true;
+  updateHud();
+  store.lastLevel = levelIndex;
+  saveStore();
+  if (!opts.silent && location.hash !== `#/play/${levelIndex + 1}`) {
+    history.replaceState(null, '', `#/play/${levelIndex + 1}`);
+  }
+}
+
+function startTimer() {
+  if (running) return;
+  running = true;
+  startAt = Date.now() - elapsed;
+  timerId = window.setInterval(() => {
+    elapsed = Date.now() - startAt;
+    $('stat-time').textContent = lb.formatClock(elapsed);
+  }, 250);
+}
+function stopTimer() {
+  running = false;
+  if (timerId) window.clearInterval(timerId);
+  timerId = 0;
+}
+
+function starsFor(pushes, par) {
+  const p = Math.max(1, par);
+  if (pushes <= p + Math.ceil(p * 0.1)) return 3;
+  if (pushes <= p + Math.ceil(p * 0.35)) return 2;
+  return 1;
+}
+
+function attemptMove(dir) {
+  if (replaying) return;
+  if (solvedThisRun) return;
+  if (!running) startTimer();
+  if (!move(state, dir)) return;
+  const entry = state.history[state.history.length - 1];
+  if (entry.boxFrom >= 0) {
+    const i = boxCells.indexOf(entry.boxFrom);
+    if (i >= 0) boxCells[i] = entry.boxTo;
+  }
+  moveList.push(DIR_CHARS[dir]);
+  syncPieces();
+  updateHud();
+  if (isSolved(state)) finishLevel();
+}
+
+function finishLevel() {
+  stopTimer();
+  solvedThisRun = true;
+  const stars = starsFor(state.pushes, LEVELS[levelIndex].par);
+  const prev = (store.best || {})[levelIndex];
+  const isBest = !prev || elapsed < prev.time;
+  if (isBest) {
+    store.best = store.best || {};
+    store.best[levelIndex] = { time: elapsed, moves: state.moves, pushes: state.pushes, stars, at: Date.now() };
+    saveStore();
+  } else if (prev && stars > (prev.stars || 0)) {
+    prev.stars = stars;
+    saveStore();
+  }
+  $('win-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  $('win-body').textContent = t(lang, 'solvedBody', { par: LEVELS[levelIndex].par });
+  $('win-best').hidden = !isBest;
+  $('win-card').hidden = false;
+  updateHud();
+}
+
+function undoMove() {
+  if (replaying || solvedThisRun) return;
+  if (!undo(state)) return;
+  moveList.pop();
+  resetPieces();
+  updateHud();
+}
+
+function restartLevel() {
+  loadLevel(levelIndex);
+}
+
+// ---------------------------------------------------------------- input
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  const key = e.key.toLowerCase();
+  const map = { arrowup: 0, w: 0, arrowright: 1, d: 1, arrowdown: 2, s: 2, arrowleft: 3, a: 3 };
+  if (key in map) {
+    e.preventDefault();
+    attemptMove(map[key]);
+    return;
+  }
+  if (key === 'z' || key === 'u' || key === 'backspace') {
+    e.preventDefault();
+    undoMove();
+  } else if (key === 'r') {
+    restartLevel();
+  } else if (key === 'n') {
+    loadLevel(levelIndex + 1);
+  } else if (key === 'escape') {
+    if (replaying) stopReplay();
+    else closeSheet();
+  } else if (key === 'h') {
+    showHint();
+  }
+});
+
+let touchStart = null;
+boardEl.addEventListener('pointerdown', (e) => {
+  touchStart = { x: e.clientX, y: e.clientY };
+});
+boardEl.addEventListener('pointerup', (e) => {
+  if (!touchStart) return;
+  const dx = e.clientX - touchStart.x;
+  const dy = e.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.abs(dx) < 18 && Math.abs(dy) < 18) return;
+  if (Math.abs(dx) > Math.abs(dy)) attemptMove(dx > 0 ? 1 : 3);
+  else attemptMove(dy > 0 ? 2 : 0);
+});
+
+for (const pad of document.querySelectorAll('.pad')) {
+  pad.addEventListener('click', () => attemptMove(Number(pad.dataset.dir)));
+}
+
+$('btn-undo').addEventListener('click', undoMove);
+$('btn-restart').addEventListener('click', restartLevel);
+$('btn-next').addEventListener('click', () => loadLevel(levelIndex + 1));
+$('btn-hint').addEventListener('click', showHint);
+$('btn-levels').addEventListener('click', () => { location.hash = '#/levels'; });
+$('btn-scores').addEventListener('click', () => { location.hash = '#/scores'; });
+$('btn-theme').addEventListener('click', () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  store.theme = theme;
+  saveStore();
+  applyTheme();
+});
+$('btn-lang').addEventListener('click', () => {
+  lang = lang === 'ar' ? 'en' : 'ar';
+  store.lang = lang;
+  saveStore();
+  applyI18n();
+});
+$('btn-win-next').addEventListener('click', () => loadLevel(levelIndex + 1));
+$('btn-win-scores').addEventListener('click', () => { location.hash = '#/scores'; });
+$('btn-win-replay').addEventListener('click', restartLevel);
+$('btn-stop-replay').addEventListener('click', stopReplay);
+for (const el of document.querySelectorAll('[data-close-sheet]')) el.addEventListener('click', closeSheet);
+window.addEventListener('resize', () => layout());
+
+// ---------------------------------------------------------------- hint
+function showHint() {
+  if (replaying || solvedThisRun) return;
+  const btn = $('btn-hint');
+  btn.disabled = true;
+  btn.textContent = t(lang, 'hintThinking');
+  window.setTimeout(() => {
+    const snapshot = { player: state.player, boxes: new Set(state.boxes) };
+    let sol = null;
+    try {
+      sol = solve(level, snapshot, { maxNodes: 150000 });
+    } catch {
+      sol = null;
+    }
+    btn.disabled = false;
+    btn.textContent = t(lang, 'hint');
+    const arrow = $('hint-arrow');
+    if (!sol || !sol.dirs.length) {
+      arrow.hidden = true;
+      flashNote(t(lang, 'hintNone'));
+      return;
+    }
+    const dir = sol.dirs[0];
+    const inner = arrow.querySelector('span');
+    inner.textContent = '▲';
+    inner.style.display = 'block';
+    inner.style.transform = `rotate(${dir * 90}deg)`;
+    arrow.hidden = false;
+    window.clearTimeout(showHint.t);
+    showHint.t = window.setTimeout(() => {
+      arrow.hidden = true;
+    }, 1800);
+  }, 30);
+}
+
+function flashNote(text) {
+  const el = document.createElement('div');
+  el.className = 'replay-banner';
+  el.textContent = text;
+  boardWrap.appendChild(el);
+  window.setTimeout(() => el.remove(), 2600);
+}
+
+// ---------------------------------------------------------------- sheets
+function openSheet(view) {
+  sheetView = view;
+  sheet.hidden = false;
+  renderSheet();
+}
+function closeSheet() {
+  sheet.hidden = true;
+  sheetView = null;
+  if (location.hash.startsWith('#/levels') || location.hash.startsWith('#/scores') || location.hash.startsWith('#/about')) {
+    history.replaceState(null, '', `#/play/${levelIndex + 1}`);
+  }
+}
+
+function renderSheet() {
+  if (!sheetView) return;
+  if (sheetView === 'levels') return renderLevels();
+  if (sheetView === 'scores') return renderScores();
+  if (sheetView === 'about') return renderAbout();
+}
+
+function renderLevels() {
+  sheetTitle.textContent = t(lang, 'chooseLevel');
+  const best = store.best || {};
+  const solvedCount = Object.keys(best).length;
+  const parts = [`<p class="note">${t(lang, 'solvedCount', { done: solvedCount, total: LEVELS.length })}</p>`];
+  const daily = dailyIndex();
+  parts.push(
+    `<p class="section-title">${t(lang, 'daily')}</p><div class="field"><button class="btn primary" data-go="${daily}">${t(lang, 'daily')} · ${t(lang, 'level')} ${daily + 1}</button></div>`
+  );
+  let acc = 0;
+  for (const col of COLLECTIONS) {
+    if (col.count <= 0) continue;
+    const start = acc;
+    acc += col.count;
+    let done = 0;
+    for (let i = start; i < start + col.count; i++) if (best[i]) done++;
+    const cells = [];
+    for (let i = start; i < start + col.count; i++) {
+      const b = best[i];
+      const cls = 'level-btn' + (b ? ' solved' : '') + (i === levelIndex ? ' current' : '');
+      const stars = b ? '★'.repeat(b.stars || 1) : '';
+      cells.push(`<button class="${cls}" data-go="${i}"><span class="s">${stars}</span>${i + 1}</button>`);
+    }
+    parts.push(
+      `<div class="collection-block"><div class="collection-head"><h3>${col.name[lang] || col.name.en}</h3><span>${t(lang, 'collectionProgress', { done, total: col.count })}</span></div><div class="level-grid">${cells.join('')}</div>${
+        col.by ? `<p class="note">${col.by}</p>` : ''
+      }</div>`
+    );
+  }
+  sheetBody.innerHTML = parts.join('');
+  for (const btn of sheetBody.querySelectorAll('[data-go]')) {
+    btn.addEventListener('click', () => {
+      const i = Number(btn.dataset.go);
+      closeSheet();
+      loadLevel(i);
+    });
+  }
+}
+
+function renderAbout() {
+  sheetTitle.textContent = t(lang, 'aboutTitle');
+  sheetBody.innerHTML = `
+    <p>${t(lang, 'aboutBody', { count: LEVELS.length })}</p>
+    <ul class="about-list">
+      <li>${t(lang, 'ruleHelp')}</li>
+      <li>${t(lang, 'keyboardHelp')}</li>
+      <li>${t(lang, 'touchHelp')}</li>
+      <li>${t(lang, 'parNote')} ${t(lang, 'starNote')}</li>
+    </ul>
+    <p class="section-title">${t(lang, 'credits')}</p>
+    <ul class="about-list">
+      <li>${t(lang, 'creditsMicroban')}</li>
+      <li>${t(lang, 'creditsGenerated')}</li>
+    </ul>
+    <p class="note">${t(lang, 'scoresNote')}</p>`;
+}
+
+function renderScores() {
+  sheetTitle.textContent = t(lang, 'leaderboard') + ' · ' + t(lang, 'level') + ' ' + (levelIndex + 1);
+  const head = `<div class="field"><button class="btn ${scoreState.sort === 'time' ? 'primary' : 'ghost'}" data-sort="time">${t(lang, 'time')} <span class="mp">(${t(lang, 'reported')})</span></button><button class="btn ${scoreState.sort === 'pushes' ? 'primary' : 'ghost'}" data-sort="pushes">${t(lang, 'pushes')} <span class="mp">(${t(lang, 'verified')})</span></button></div>`;
+  const body = [];
+  body.push(head);
+  if (scoreState.status === 'loading') {
+    body.push(`<p class="empty">${t(lang, 'loading')}</p>`);
+  } else if (scoreState.status === 'error') {
+    body.push(`<p class="empty">${t(lang, 'scoresError')}</p>`);
+    body.push(`<p class="note">${scoreState.error}</p>`);
+  } else {
+    const board = lb.boardFor(scoreState.entries, levelIndex, me, scoreState.sort);
+    if (!board.ranked.length) {
+      body.push(`<p class="empty">${t(lang, 'noScores')}</p>`);
+    } else {
+      body.push(`<p class="section-title">${t(lang, 'fastest')}</p><div class="board-list">`);
+      board.fastest.forEach((entry, i) => {
+        body.push(
+          `<div class="board-row${entry.login === me ? ' you' : ''}"><span class="pos">${i + 1}</span><span class="who">${escapeHtml(entry.login)}</span><span class="tm">${lb.formatClock(entry.timeMs)}</span><span class="mp">${entry.pushes}p · ${entry.movesCount}m <button class="btn tiny" data-watch="${entry.issue}">${t(lang, 'replay')}</button></span></div>`
+        );
+      });
+      body.push('</div>');
+      if (board.first) {
+        body.push(`<p class="section-title">${t(lang, 'firstSolver')}</p><p>${escapeHtml(board.first.login)} · ${new Date(board.first.ts).toLocaleDateString(lang === 'ar' ? 'ar' : undefined)}</p>`);
+      }
+      body.push(`<p class="section-title">${t(lang, 'yourStanding')}</p>`);
+      if (!board.mine) {
+        body.push(`<p class="empty">${t(lang, 'notOnBoard')}</p>`);
+      } else {
+        body.push(
+          `<div class="standing"><div class="big">${lb.formatClock(board.mine.timeMs)}</div><div>${t(lang, 'rankLine', { rank: board.rank, total: board.total })}</div>${
+            board.percentile === null
+              ? `<p class="note">${t(lang, 'tooFew', { n: board.total })}</p>`
+              : `<p class="note">${t(lang, 'aheadLine', { pct: board.percentile })}</p>`
+          }<p class="note">${board.mine.pushes} ${t(lang, 'pushes')} · ${board.mine.movesCount} ${t(lang, 'moves')}</p></div>`
+        );
+      }
+    }
+    body.push(`<p class="note">${t(lang, 'verifyFirst')} ${t(lang, 'scoresNote')}</p>`);
+    body.push(postBlock());
+  }
+  sheetBody.innerHTML = body.join('');
+  for (const btn of sheetBody.querySelectorAll('[data-sort]')) {
+    btn.addEventListener('click', () => {
+      scoreState.sort = btn.dataset.sort;
+      renderScores();
+    });
+  }
+  for (const btn of sheetBody.querySelectorAll('[data-watch]')) {
+    btn.addEventListener('click', () => {
+      const entry = scoreState.entries.find((e) => e.issue === Number(btn.dataset.watch));
+      if (entry) replayEntry(entry);
+    });
+  }
+  wireAuth();
+}
+
+function postBlock() {
+  const canPost = solvedThisRun && Boolean(store.token);
+  const parts = [];
+  if (!lb.deviceFlowReady() && !store.token) {
+    parts.push(`<p class="note">${t(lang, 'signInUnavailable')}</p>`);
+  }
+  if (store.token) {
+    parts.push(
+      `<p class="note">${t(lang, 'tokenStored')} ${me ? '@' + escapeHtml(me) : ''}</p><div class="field"><button class="btn primary" id="btn-post" ${canPost ? '' : 'disabled'}>${t(lang, 'postScore')}</button><button class="btn ghost" id="btn-signout">${t(lang, 'signOut')}</button></div>`
+    );
+  } else {
+    if (lb.deviceFlowReady()) {
+      parts.push(`<div class="field"><button class="btn primary" id="btn-device">${t(lang, 'signIn')}</button></div>`);
+    }
+    parts.push(
+      `<p class="section-title">${t(lang, 'signIn')}</p><div class="field"><input id="token-input" type="password" autocomplete="off" placeholder="ghp_… / github_pat_…"><button class="btn" id="btn-token">${t(lang, 'tokenSave')}</button></div><p class="note">${t(lang, 'tokenLabel')}</p>`
+    );
+  }
+  return parts.join('');
+}
+
+function wireAuth() {
+  const post = $('btn-post');
+  if (post) {
+    post.addEventListener('click', async () => {
+      post.disabled = true;
+      try {
+        await lb.postEntry({ token: store.token, level: levelIndex + 1, moves: moveList.join(''), timeMs: elapsed });
+        lb.clearCache();
+        flashNote(t(lang, 'posted'));
+        scoreState = { ...scoreState, status: 'idle', entries: [] };
+        renderScores();
+      } catch (err) {
+        flashNote(t(lang, 'postFailed', { msg: String(err.message || err) }));
+        post.disabled = false;
+      }
+    });
+  }
+  const out = $('btn-signout');
+  if (out) {
+    out.addEventListener('click', () => {
+      store.token = '';
+      store.login = '';
+      me = '';
+      localStorage.removeItem(TOKEN_KEY);
+      saveStore();
+      renderScores();
+    });
+  }
+  const tokenBtn = $('btn-token');
+  if (tokenBtn) {
+    tokenBtn.addEventListener('click', async () => {
+      const input = $('token-input');
+      const value = (input.value || '').trim();
+      if (!value) return;
+      tokenBtn.disabled = true;
+      try {
+        const login = await lb.whoami(value);
+        store.token = value;
+        store.login = login;
+        me = login;
+        saveStore();
+        localStorage.setItem(TOKEN_KEY, value);
+        renderScores();
+      } catch {
+        flashNote(t(lang, 'tokenBad'));
+        tokenBtn.disabled = false;
+      }
+    });
+  }
+  const device = $('btn-device');
+  if (device) {
+    device.addEventListener('click', async () => {
+      device.disabled = true;
+      try {
+        const flow = await lb.startDeviceFlow();
+        sheetBody.insertAdjacentHTML(
+          'afterbegin',
+          `<div class="standing"><p>${t(lang, 'deviceCode', { code: escapeHtml(flow.user_code) })}</p><p class="note"><a href="${flow.verification_uri}" target="_blank" rel="noopener">${flow.verification_uri}</a></p></div>`
+        );
+        const token = await lb.pollDeviceFlow(flow.device_code, flow.interval);
+        const login = await lb.whoami(token);
+        store.token = token;
+        store.login = login;
+        me = login;
+        saveStore();
+        renderScores();
+      } catch (err) {
+        flashNote(t(lang, 'postFailed', { msg: String(err.message || err) }));
+        device.disabled = false;
+      }
+    });
+  }
+}
+
+async function loadScores() {
+  scoreState.status = 'loading';
+  renderScores();
+  try {
+    const { entries, rejected } = await lb.fetchEntries(store.token);
+    scoreState = { ...scoreState, status: 'ready', entries, rejected: rejected || 0 };
+  } catch (err) {
+    scoreState = { ...scoreState, status: 'error', error: String(err.message || err) };
+  }
+  renderScores();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ---------------------------------------------------------------- replay
+const sleep = (ms) => new Promise((r) => window.setTimeout(r, ms));
+
+async function replayEntry(entry) {
+  closeSheet();
+  if (entry.level !== levelIndex + 1) {
+    loadLevel(entry.level - 1, { silent: true });
+  }
+  const prev = { state, moveList, elapsed, running };
+  stopTimer();
+  replaying = true;
+  $('replay-banner').hidden = false;
+  $('replay-text').textContent = t(lang, 'replaying') + ' — ' + entry.login;
+  $('win-card').hidden = true;
+  state = createState(level);
+  resetPieces();
+  const step = Math.max(35, Math.min(140, Math.round(4000 / Math.max(12, entry.moves.length))));
+  for (const ch of entry.moves) {
+    if (!replaying) break;
+    const dir = DIR_CHARS.indexOf(ch);
+    if (dir < 0) continue;
+    if (!move(state, dir)) break;
+    const e = state.history[state.history.length - 1];
+    if (e.boxFrom >= 0) {
+      const i = boxCells.indexOf(e.boxFrom);
+      if (i >= 0) boxCells[i] = e.boxTo;
+    }
+    syncPieces();
+    await sleep(step);
+  }
+  if (replaying) await sleep(700);
+  stopReplay();
+  state = prev.state;
+  moveList = prev.moveList;
+  elapsed = prev.elapsed;
+  running = false;
+  resetPieces();
+  updateHud();
+  if (prev.running && !solvedThisRun) startTimer();
+}
+
+function stopReplay() {
+  if (!replaying) {
+    $('replay-banner').hidden = true;
+    return;
+  }
+  replaying = false;
+  $('replay-banner').hidden = true;
+}
+
+// ---------------------------------------------------------------- daily + routing
+function dailyIndex() {
+  const d = new Date();
+  const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  let h = 2166136261;
+  for (const ch of key) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h) % LEVELS.length;
+}
+
+function route() {
+  const hash = location.hash || '';
+  const play = hash.match(/^#\/play\/(\d+)$/);
+  if (play) {
+    const i = clampLevel(Number(play[1]) - 1);
+    if (!loaded || i !== levelIndex || sheetView) {
+      sheet.hidden = true;
+      sheetView = null;
+      loadLevel(i, { silent: true });
+    }
+    return;
+  }
+  if (hash.startsWith('#/levels')) {
+    openSheet('levels');
+    return;
+  }
+  if (hash.startsWith('#/scores')) {
+    openSheet('scores');
+    loadScores();
+    return;
+  }
+  if (hash.startsWith('#/about')) {
+    openSheet('about');
+    return;
+  }
+  if (hash.startsWith('#/daily')) {
+    loadLevel(dailyIndex());
+    return;
+  }
+  loadLevel(levelIndex, { silent: true });
+}
+
+// ---------------------------------------------------------------- boot
+// Shareable deep links: ?lang=ar&theme=dark&level=12
+const params = new URLSearchParams(location.search);
+if (params.get('lang') === 'ar' || params.get('lang') === 'en') lang = params.get('lang');
+if (params.get('theme') === 'dark' || params.get('theme') === 'light') theme = params.get('theme');
+if (params.get('level')) levelIndex = clampLevel(Number(params.get('level')) - 1);
+applyTheme();
+applyI18n();
+if (!location.hash) history.replaceState(null, '', `#/play/${levelIndex + 1}`);
+route();
+window.addEventListener('hashchange', route);
+
+// Test hook: used by tests/browser.html to drive the real UI headlessly.
+window.__sandouq = {
+  LEVELS,
+  loadLevel,
+  attemptMove,
+  undoMove,
+  getState: () => state,
+  getLevelIndex: () => levelIndex,
+  getMoveList: () => moveList.slice(),
+  isSolved: () => solvedThisRun,
+  finishLevel,
+  dailyIndex,
+  verifyAll: (solverSolve) => {
+    const out = [];
+    LEVELS.forEach((l, i) => {
+      const parsed = parseLevel(l.rows);
+      const sol = solverSolve(parsed, { player: parsed.player, boxes: parsed.boxes }, { maxNodes: 200000 });
+      out.push({ index: i + 1, ok: Boolean(sol), par: sol ? sol.pushes : null, stored: l.par });
+    });
+    return out;
+  },
+};
