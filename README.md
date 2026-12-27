@@ -7,6 +7,9 @@ can push a box, never pull one, and a box against a corner is stuck for good.
   many pushes the solver needs.
 - **English and Arabic**, with a real right-to-left layout rather than a
   translated skin.
+- A push preview: every direction where a press would actually move a box gets a
+  thin outline on that box and a faint tint on the cell it would land in, always
+  on, recomputed only when the board changes.
 - Undo, restart, move and push counters, a timer, a par for every level, star
   ratings and per-level bests kept in the browser.
 - A daily puzzle that aims at a difficulty matching how many levels you have

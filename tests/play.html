@@ -34,6 +34,24 @@ if (!app) {
     const level = LEVELS[n - 1];
     app.loadLevel(n - 1);
     await sleep(60);
+    const doc0 = frame.contentDocument;
+    const marked = [...doc0.querySelectorAll('.pv-box')].filter((el) => !el.hidden).length;
+    const p0 = parseLevel(level.rows);
+    const boxes0 = new Set(p0.boxes);
+    let legal = 0;
+    for (let d = 0; d < 4; d++) {
+      const bx = (p0.player % p0.w) + [0, 1, 0, -1][d];
+      const by = Math.floor(p0.player / p0.w) + [-1, 0, 1, 0][d];
+      if (by < 0 || by >= p0.h || bx < 0 || bx >= p0.w) continue;
+      if (!boxes0.has(by * p0.w + bx)) continue;
+      const tx = bx + [0, 1, 0, -1][d];
+      const ty = by + [-1, 0, 1, 0][d];
+      if (tx < 0 || ty < 0 || tx >= p0.w || ty >= p0.h) continue;
+      const t = ty * p0.w + tx;
+      if (p0.walls[t] || boxes0.has(t)) continue;
+      legal++;
+    }
+    lines.push(`${marked === legal ? 'PASS' : 'FAIL'}  level ${n}: the push preview marks every legal push  ${marked} marked, ${legal} legal`);
     const parsed = parseLevel(level.rows);
     const sol = solve(parsed, { player: parsed.player, boxes: parsed.boxes }, { maxNodes: 200000 });
     if (!sol) {
@@ -52,6 +70,8 @@ if (!app) {
     const par = doc.getElementById('stat-par').textContent;
     const ok = won && cardShown && Number(pushes) === sol.pushes && Number(par) === level.par;
     lines.push(`${ok ? 'PASS' : 'FAIL'}  level ${n}: ${moves} moves, ${pushes} pushes (par ${par}), stars ${stars}, win card ${cardShown ? 'shown' : 'MISSING'}`);
+    const pv = [...doc.querySelectorAll('.pv-box')].filter((el) => !el.hidden).length;
+    lines.push(`${won && pv === 0 ? 'PASS' : 'FAIL'}  level ${n}: the push preview clears when the level is solved  ${pv} marked`);
   }
   paint();
   window.__results = lines;

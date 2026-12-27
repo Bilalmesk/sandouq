@@ -17,6 +17,8 @@
   --crate-on-edge: #1f5b40;
   --player: #2f5d8c;
   --accent: #2f7d5a;
+  --pv: #2f7d5a;
+  --pv-soft: rgba(47, 125, 90, 0.16);
   --accent-ink: #fff;
   --shadow: 0 12px 30px rgba(40, 32, 24, 0.12);
   --radius: 16px;
@@ -42,6 +44,8 @@ html[data-theme="dark"] {
   --crate-on-edge: #1d6b49;
   --player: #6aa9e0;
   --accent: #35a06f;
+  --pv: #35a06f;
+  --pv-soft: rgba(53, 160, 111, 0.20);
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
@@ -130,6 +134,14 @@ html[dir="rtl"] body { letter-spacing: 0; }
   content: ""; position: absolute; inset: 28%;
   border-radius: 50%; border: 2px dashed var(--goal); opacity: .85;
 }
+.pv-box { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; border: 2px solid var(--pv); border-radius: 7px; opacity: .55; }
+.pv-dest { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; border-radius: 6px; background: var(--pv-soft); }
+.pv-dest::after { content: ""; position: absolute; inset: 0; margin: auto; width: 0; height: 0; opacity: .5;
+  border-left: 6px solid var(--pv); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.pv-dest[data-dir="0"]::after { transform: rotate(-90deg); }
+.pv-dest[data-dir="1"]::after { transform: rotate(0deg); }
+.pv-dest[data-dir="2"]::after { transform: rotate(90deg); }
+.pv-dest[data-dir="3"]::after { transform: rotate(180deg); }
 .piece { position: absolute; left: 0; top: 0; will-change: transform; transition: transform .085s cubic-bezier(.3,.7,.4,1); }
 .piece.box {
   border-radius: 7px;

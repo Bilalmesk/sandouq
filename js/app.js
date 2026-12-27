@@ -141,6 +141,7 @@ function buildBoard() {
     }
   }
   boardEl.appendChild(frag);
+  buildPreviewPool();
   resetPieces();
 }
 
@@ -159,6 +160,75 @@ function resetPieces() {
     boardEl.appendChild(playerEl);
   }
   layout();
+}
+
+function geometry() {
+  const total = parseFloat(boardEl.style.width) || 0;
+  const cell = total ? (total - 20) / level.w : 0;
+  return { cell, pad: 10 };
+}
+
+// Push preview: for every direction where a press would actually move a box,
+// the box that would move gets a thin outline and its landing cell a faint
+// tint. Rebuilt only when the board changes, never on a timer, and always on so
+// it reads the same on a phone where there is no hover.
+let pvBoxEls = [];
+let pvDestEls = [];
+
+function buildPreviewPool() {
+  pvBoxEls = [];
+  pvDestEls = [];
+  for (let i = 0; i < 4; i++) {
+    const box = document.createElement('div');
+    box.className = 'pv-box';
+    box.hidden = true;
+    boardEl.appendChild(box);
+    pvBoxEls.push(box);
+    const dest = document.createElement('div');
+    dest.className = 'pv-dest';
+    dest.hidden = true;
+    boardEl.appendChild(dest);
+    pvDestEls.push(dest);
+  }
+}
+
+function updatePreview() {
+  if (!pvBoxEls.length) return;
+  let slot = 0;
+  const { cell, pad } = geometry();
+  const w = level.w;
+  const px = state.player % w;
+  const py = (state.player - px) / w;
+  const live = !solvedThisRun && cell > 0;
+  for (let d = 0; d < 4 && live; d++) {
+    const bx = px + DX[d];
+    const by = py + DY[d];
+    if (bx < 0 || by < 0 || bx >= w || by >= level.h) continue;
+    const b = by * w + bx;
+    if (!state.boxes.has(b)) continue;
+    const tx = bx + DX[d];
+    const ty = by + DY[d];
+    if (tx < 0 || ty < 0 || tx >= w || ty >= level.h) continue;
+    const t = ty * w + tx;
+    if (level.walls[t] || state.boxes.has(t)) continue;
+    if (slot >= 4) break;
+    const boxEl = pvBoxEls[slot];
+    const destEl = pvDestEls[slot];
+    boxEl.hidden = false;
+    destEl.hidden = false;
+    boxEl.style.width = cell - 4 + 'px';
+    boxEl.style.height = cell - 4 + 'px';
+    boxEl.style.transform = `translate(${pad + bx * cell + 2}px, ${pad + by * cell + 2}px)`;
+    destEl.style.width = cell - 6 + 'px';
+    destEl.style.height = cell - 6 + 'px';
+    destEl.style.transform = `translate(${pad + tx * cell + 3}px, ${pad + ty * cell + 3}px)`;
+    destEl.dataset.dir = String(d);
+    slot++;
+  }
+  for (let i = slot; i < 4; i++) {
+    pvBoxEls[i].hidden = true;
+    pvDestEls[i].hidden = true;
+  }
 }
 
 function place(el, x, y, cell, pad, inset) {
@@ -190,6 +260,7 @@ function layout() {
   const px = state.player % lv.w;
   place(playerEl, px, (state.player - px) / lv.w, cell, pad, Math.max(2, Math.round(pw * 0.14)));
   playerEl.style.zIndex = '3';
+  updatePreview();
 }
 
 function syncPieces() {
@@ -209,6 +280,7 @@ function syncPieces() {
   }
   const px = state.player % lv.w;
   place(playerEl, px, (state.player - px) / lv.w, cellSize, pad, Math.max(2, Math.round(cellSize * 0.14)));
+  updatePreview();
 }
 
 // ---------------------------------------------------------------- hud + level flow
@@ -361,10 +433,14 @@ function updateStanding() {
   const el = $('standing-line');
   if (!el) return;
   const board = localBoard();
-  const bits = [standingHeadline(board), standingDetail(board)].filter(Boolean);
-  if (board.first) {
-    bits.push(t(lang, 'firstSolver') + ': ' + board.first.login);
+  // Nothing recorded here yet: stay quiet rather than greeting a new player
+  // with a line about not being on a board.
+  if (!board.mine && !board.first) {
+    el.textContent = '';
+    return;
   }
+  const bits = [standingHeadline(board), standingDetail(board)].filter(Boolean);
+  if (board.first) bits.push(t(lang, 'firstSolver') + ': ' + board.first.login);
   el.textContent = bits.join(' · ');
 }
 
@@ -419,6 +495,7 @@ function finishLevel() {
   });
   $('win-best').hidden = !isBest;
   $('win-card').hidden = false;
+  updatePreview();
   updateHud();
   updateStanding();
 }
