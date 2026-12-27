@@ -46,8 +46,8 @@ const TIERS = [
   { id: 'start', quota: 50, boxes: [2, 3], par: [3, 6], size: [[6, 5], [9, 7]], seed: 101, nodes: 40000 },
   { id: 'steady', quota: 50, boxes: [3, 4], par: [7, 11], size: [[7, 5], [10, 8]], seed: 202, nodes: 60000 },
   { id: 'tricky', quota: 50, boxes: [4, 5], par: [12, 17], size: [[8, 6], [11, 8]], seed: 303, nodes: 80000 },
-  { id: 'deep', quota: 40, boxes: [4, 5], par: [18, 26], size: [[9, 6], [12, 9]], seed: 404, nodes: 100000 },
-  { id: 'master', quota: 25, boxes: [5, 6], par: [27, 60], size: [[10, 7], [13, 9]], seed: 505, nodes: 120000 },
+  { id: 'deep', quota: 40, boxes: [6, 7], par: [18, 24], size: [[8, 6], [11, 8]], seed: 404, nodes: 90000 },
+  { id: 'master', quota: 0, boxes: [5, 6], par: [25, 60], size: [[10, 7], [13, 9]], seed: 505, nodes: 260000 },
 ];
 
 const DEADLINE = Number(process.env.GEN_DEADLINE || 60) * 1000 + Date.now();
@@ -115,7 +115,7 @@ function connected(g) {
 function reverseWalk(rng, g, start, steps) {
   const h = g.length;
   const w = g[0].length;
-  const state = { player: start.player, boxes: new Set(start.boxes) };
+  const state = { player: start.player, boxes: new Set(start.boxes), pulls: start.pulls || 0 };
   for (let i = 0; i < steps; i++) {
     const px = state.player % w;
     const py = (state.player - px) / w;
@@ -155,6 +155,7 @@ function reverseWalk(rng, g, start, steps) {
       state.boxes.delete(bcell);
       state.boxes.add(py2 * w + px2);
       state.player = (py2 - DY[act]) * w + (px2 - DX[act]);
+      state.pulls++;
     } else {
       state.player = (py2 + DY[act]) * w + (px2 + DX[act]);
     }
@@ -216,18 +217,22 @@ function canonical(rows) {
 }
 
 function generatedTier(tier, seen) {
-  const cached = loadCache(tier.id);
-  if (cached && cached.length) {
+  const cached = loadCache(tier.id) || [];
+  if (cached.length >= tier.quota) {
     for (const it of cached) seen.add(canonical(it.rows));
     console.log(`  ${tier.id}: ${cached.length} levels from cache`);
     return cached;
   }
-  const rng = mulberry32(tier.seed);
-  const out = [];
+  // A new pass starts a fresh random stream but keeps what earlier passes found,
+  // so an interrupted run continues instead of restarting.
+  const pass = cached.length ? Math.ceil(cached.length / 5) + 1 : 1;
+  const rng = mulberry32(tier.seed + pass * 7919);
+  const out = cached.slice();
+  for (const it of out) seen.add(canonical(it.rows));
   let rooms = 0;
   let solves = 0;
   const t0 = Date.now();
-  while (out.length < tier.quota && rooms < 5000 && !outOfTime()) {
+  while (out.length < tier.quota && rooms < 6000 && !outOfTime()) {
     rooms++;
     const w = randInt(rng, tier.size[0][0], tier.size[1][0]);
     const h = randInt(rng, tier.size[0][1], tier.size[1][1]);
@@ -246,11 +251,18 @@ function generatedTier(tier, seen) {
     const goals = new Set(goalCells);
     const free = shuffled.slice(k);
     if (!free.length) continue;
-    let walk = { player: pick(rng, free), boxes: new Set(goalCells) };
-    // Extend the same walk in chunks and test after each: the par climbs as
-    // boxes are pulled further from home, so one room yields several candidates.
-    for (let chunk = 0; chunk < 16; chunk++) {
+    let walk = { player: pick(rng, free), boxes: new Set(goalCells), pulls: 0 };
+    const roomStart = Date.now();
+    for (let chunk = 0; chunk < 40; chunk++) {
+      if (outOfTime() || Date.now() - roomStart > 4500) break;
       walk = reverseWalk(rng, g, walk, k * 2 + 4);
+      // A pull becomes a push when the walk is reversed, so the optimal push
+      // count can never exceed the number of pulls. Skip solving until the walk
+      // is deep enough to reach the band at all: that is where the time went.
+      // par is never more than the pull count, and usually well under it, so
+      // only spend a solve when the walk is in the window where the band is
+      // actually reachable. Everything else is a wasted search.
+      if (walk.pulls < tier.par[0] || walk.pulls > tier.par[1] + 8) continue;
       let bad = false;
       for (const b of walk.boxes) if (goals.has(b)) { bad = true; break; }
       if (bad || goals.has(walk.player)) continue;
@@ -266,10 +278,11 @@ function generatedTier(tier, seen) {
       if (boxesMoved(level, { boxes: level.boxes }, sol.chain) !== k) continue;
       seen.add(key);
       out.push({ rows, par: sol.pushes, boxes: k, parMoves: sol.moves });
+      saveCache(tier.id, out);
       break;
     }
-    if (rooms % 250 === 0) {
-      console.log(`    ${tier.id}: ${out.length}/${tier.quota} levels, ${rooms} rooms, ${solves} solves, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+    if (rooms % 200 === 0) {
+      console.log(`    ${tier.id}: ${out.length}/${tier.quota}, ${rooms} rooms, ${solves} solves, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     }
   }
   saveCache(tier.id, out);
