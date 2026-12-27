@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ fit check — every level at phone widths</title>
+<style>html,body{margin:0}iframe{border:0;display:block}</style>
+</head>
+<body>
+<pre id="out">checking…</pre>
+<iframe id="f360" style="width:360px;height:640px"></iframe>
+<iframe id="f430" style="width:430px;height:880px"></iframe>
+<script type="module">
+// Every level, at 360 and 430 wide: the board must sit entirely inside the
+// viewport, nothing may clip it, and the page must not scroll sideways.
+import { LEVELS } from '../js/levels.js';
+
+const out = document.getElementById('out');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function walk(frame, label) {
+  frame.src = '../index.html?lang=ar&level=1';
+  let app = null;
+  for (let i = 0; i < 120 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  if (!app) return { label, failures: [{ level: '-', why: 'did not boot' }], minCell: 0, minLevel: 0 };
+  const doc = frame.contentDocument;
+  const kill = doc.createElement('style');
+  kill.textContent = '*{transition:none !important;animation:none !important;}';
+  doc.head.appendChild(kill);
+  const failures = [];
+  let minCell = 1e9;
+  let minLevel = 0;
+  for (let i = 0; i < LEVELS.length; i++) {
+    app.loadLevel(i);
+    await sleep(4);
+    const board = doc.getElementById('board');
+    const rect = board.getBoundingClientRect();
+    const vw = frame.contentWindow.innerWidth;
+    const vh = frame.contentWindow.innerHeight;
+    const why = [];
+    if (rect.left < -0.5) why.push('left ' + rect.left.toFixed(1));
+    if (rect.right > vw + 0.5) why.push('right ' + (rect.right - vw).toFixed(1));
+    if (rect.top < -0.5) why.push('top ' + rect.top.toFixed(1));
+    if (rect.bottom > vh + 0.5) why.push('bottom ' + (rect.bottom - vh).toFixed(1));
+    if (doc.documentElement.scrollWidth > vw + 1) why.push('scrollX ' + doc.documentElement.scrollWidth);
+    // measure a real cell rather than deriving it, so ragged levels are not
+    // judged against their full row width
+    const tile = board.querySelector('.cell');
+    const cell = tile ? Math.round((tile.getBoundingClientRect().width + 2) * 10) / 10 : 0;
+    if (cell < minCell) { minCell = cell; minLevel = i + 1; }
+    if (why.length) failures.push({ level: i + 1, why: why.join(' ') });
+  }
+  return { label, failures, minCell, minLevel };
+}
+
+const a = await walk(document.getElementById('f360'), '360x640');
+const b = await walk(document.getElementById('f430'), '430x880');
+const lines = [];
+for (const r of [a, b]) {
+  lines.push(`${r.label}: failures ${r.failures.length} of ${LEVELS.length}, smallest cell ${r.minCell}px at level ${r.minLevel}`);
+  if (r.failures.length) lines.push('  first: ' + r.failures.slice(0, 8).map((f) => f.level + ' (' + f.why + ')').join(' | '));
+}
+out.textContent = lines.join('\n');
+window.__results = lines;
+</script>
+</body>
+</html>

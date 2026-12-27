@@ -7,6 +7,10 @@ can push a box, never pull one, and a box against a corner is stuck for good.
   many pushes the solver needs.
 - **English and Arabic**, with a real right-to-left layout rather than a
   translated skin.
+- The board always fits the space left on screen: one scale for both axes, cells
+  shrink as the level grows, and the board is sized to what is actually drawn so
+  ragged levels do not waste columns. `tests/fit.html` checks every level at 360
+  and 430 wide - board inside the viewport, nothing clipped, no sideways scroll.
 - A push preview: every direction where a press would actually move a box gets a
   thin outline on that box and a faint tint on the cell it would land in, always
   on, recomputed only when the board changes.

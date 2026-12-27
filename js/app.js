@@ -36,6 +36,11 @@ let tiles = [];
 let boxEls = [];
 let boxCells = [];
 let playerEl = null;
+let boardCell = 0;
+let boardPad = 10;
+let viewBox = { x0: 0, y0: 0, w: 1, h: 1 };
+const vx = (x) => x - viewBox.x0;
+const vy = (y) => y - viewBox.y0;
 let running = false;
 let startAt = 0;
 let elapsed = 0;
@@ -144,6 +149,22 @@ function buildBoard() {
       frag.appendChild(el);
     }
   }
+  // Size the board to what is actually drawn: ragged levels (several Microban
+  // ones are) would otherwise carry empty columns and shrink the cells for
+  // nothing.
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -1;
+  let y1 = -1;
+  for (const el of tiles) {
+    const x = +el.dataset.x;
+    const y = +el.dataset.y;
+    if (x < x0) x0 = x;
+    if (y < y0) y0 = y;
+    if (x > x1) x1 = x;
+    if (y > y1) y1 = y;
+  }
+  viewBox = x1 < 0 ? { x0: 0, y0: 0, w: 1, h: 1 } : { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   boardEl.appendChild(frag);
   buildPreviewPool();
   resetPieces();
@@ -167,9 +188,7 @@ function resetPieces() {
 }
 
 function geometry() {
-  const total = parseFloat(boardEl.style.width) || 0;
-  const cell = total ? (total - 20) / level.w : 0;
-  return { cell, pad: 10 };
+  return { cell: boardCell, pad: boardPad };
 }
 
 // Push preview: for every direction where a press would actually move a box,
@@ -222,10 +241,10 @@ function updatePreview() {
     destEl.hidden = false;
     boxEl.style.width = cell - 4 + 'px';
     boxEl.style.height = cell - 4 + 'px';
-    boxEl.style.transform = `translate(${pad + bx * cell + 2}px, ${pad + by * cell + 2}px)`;
+    boxEl.style.transform = `translate(${pad + vx(bx) * cell + 2}px, ${pad + vy(by) * cell + 2}px)`;
     destEl.style.width = cell - 6 + 'px';
     destEl.style.height = cell - 6 + 'px';
-    destEl.style.transform = `translate(${pad + tx * cell + 3}px, ${pad + ty * cell + 3}px)`;
+    destEl.style.transform = `translate(${pad + vx(tx) * cell + 3}px, ${pad + vy(ty) * cell + 3}px)`;
     destEl.dataset.dir = String(d);
     slot++;
   }
@@ -244,46 +263,53 @@ function place(el, x, y, cell, pad, inset) {
 
 function layout() {
   const lv = level;
-  const rect = boardWrap.getBoundingClientRect();
-  // Measure the viewport, not the wrapper: the wrapper can be stretched by an
-  // oversized board, which would feed back into the cell size and never settle.
-  const availW = Math.min(window.innerWidth - 24, 880) - 12;
-  const availH = Math.max(200, window.innerHeight - rect.top - 170);
-  const pad = 10;
-  const cell = Math.max(16, Math.min(62, Math.floor(Math.min((availW - pad * 2) / lv.w, (availH - pad * 2) / lv.h))));
-  boardEl.style.width = lv.w * cell + pad * 2 + 'px';
-  boardEl.style.height = lv.h * cell + pad * 2 + 'px';
-  for (const el of tiles) place(el, +el.dataset.x, +el.dataset.y, cell, pad, 1);
-  const pw = cell;
+  const wrap = boardWrap.getBoundingClientRect();
+  const visible = (el) => (el && el.offsetParent !== null ? el.offsetHeight : 0);
+  const reserve =
+    visible(document.querySelector('.controls')) +
+    visible(document.getElementById('dpad')) +
+    visible(document.querySelector('.foot')) +
+    26;
+  const top = Math.max(0, wrap.top);
+  const availW = Math.min(window.innerWidth - 20, 880);
+  const availH = Math.max(120, window.innerHeight - top - reserve);
+  // One scale for both axes so cells stay square: the smaller of the width and
+  // the height the layout actually leaves, divided by the larger dimension.
+  const fit = (pad) => Math.min((availW - pad * 2) / viewBox.w, (availH - pad * 2) / viewBox.h);
+  let pad = 10;
+  let cell = Math.min(62, Math.floor(fit(pad)));
+  if (cell < 14) {
+    pad = 4;
+    cell = Math.min(62, Math.floor(fit(pad)));
+  }
+  cell = Math.max(8, cell);
+  boardCell = cell;
+  boardPad = pad;
+  boardEl.style.width = viewBox.w * cell + pad * 2 + 'px';
+  boardEl.style.height = viewBox.h * cell + pad * 2 + 'px';
+  for (const el of tiles) place(el, vx(+el.dataset.x), vy(+el.dataset.y), cell, pad, 1);
   for (let i = 0; i < boxEls.length; i++) {
     const c = boxCells[i];
-    place(boxEls[i], c % lv.w, (c - (c % lv.w)) / lv.w, cell, pad, 2);
+    place(boxEls[i], vx(c % lv.w), vy((c - (c % lv.w)) / lv.w), cell, pad, 2);
     boxEls[i].classList.toggle('on', Boolean(lv.goals[c]));
     boxEls[i].style.zIndex = '2';
   }
   const px = state.player % lv.w;
-  place(playerEl, px, (state.player - px) / lv.w, cell, pad, Math.max(2, Math.round(pw * 0.14)));
+  place(playerEl, vx(px), vy((state.player - px) / lv.w), cell, pad, Math.max(1, Math.round(cell * 0.14)));
   playerEl.style.zIndex = '3';
   updatePreview();
 }
 
 function syncPieces() {
   const lv = level;
-  const cell = parseFloat(boardEl.style.width) ? null : null;
-  // reuse the last computed geometry: read it back from the player element
-  const box = boxEls[0];
-  const size = box ? parseFloat(box.style.width) : 0;
-  const total = parseFloat(boardEl.style.width) || 0;
-  const gridW = lv.w;
-  const cellSize = total ? (total - 20) / gridW : size + 4;
-  const pad = 10;
+  const { cell, pad } = geometry();
   for (let i = 0; i < boxEls.length; i++) {
     const c = boxCells[i];
-    place(boxEls[i], c % lv.w, (c - (c % lv.w)) / lv.w, cellSize, pad, 2);
+    place(boxEls[i], vx(c % lv.w), vy((c - (c % lv.w)) / lv.w), cell, pad, 2);
     boxEls[i].classList.toggle('on', Boolean(lv.goals[c]));
   }
   const px = state.player % lv.w;
-  place(playerEl, px, (state.player - px) / lv.w, cellSize, pad, Math.max(2, Math.round(cellSize * 0.14)));
+  place(playerEl, vx(px), vy((state.player - px) / lv.w), cell, pad, Math.max(1, Math.round(cell * 0.14)));
   updatePreview();
 }
 
