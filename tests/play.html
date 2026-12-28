@@ -13,7 +13,7 @@ import { solve } from '../js/solver.js';
 import { LEVELS } from '../js/levels.js';
 
 const params = new URLSearchParams(location.search);
-const wanted = (params.get('levels') || '289,320,328').split(',').map(Number);
+const wanted = (params.get('levels') || '1,90,305').split(',').map(Number);
 const lines = [];
 const out = document.getElementById('out');
 const frame = document.getElementById('frame');

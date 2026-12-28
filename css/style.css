@@ -249,3 +249,18 @@ html[dir="rtl"] .stats dt, html[dir="rtl"] .collection { letter-spacing: 0; }
   .stats { gap: 10px; }
   .stats div { min-width: 38px; }
 }
+
+/* A phone has about 640px of height, and the header, the stats row, the
+   controls and the footer were taking two thirds of it. That, not the board,
+   is what squeezed the widest levels down to 14px cells: the fit code divides
+   the height it is actually left with. On a short or narrow screen, tighten the
+   chrome instead of the board. */
+@media (max-width: 480px), (max-height: 720px) {
+  .topbar { padding: 4px 10px; }
+  .hud { gap: 8px; margin: 4px 0 6px; }
+  .stats div { min-width: 34px; }
+  .stats dt { font-size: 10px; }
+  .stats dd { font-size: 15px; }
+  .controls { gap: 6px; }
+  .foot { display: none; }
+}
