@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ shot</title>
+<style>html,body{margin:0;padding:0;background:#fff}iframe{border:0;display:block}</style></head>
+<body>
+<!-- Screenshots at an exact phone width. Chrome's --window-size does not set the
+     layout viewport in this build (it renders at 500 wide and crops), so the page
+     is framed at the size a phone actually gives it and the shot is taken of the
+     frame. tools/shot.js drives it. -->
+<iframe id="frame"></iframe>
+<script>
+const p = new URLSearchParams(location.search);
+const w = Number(p.get('w') || 360);
+const h = Number(p.get('h') || 760);
+const frame = document.getElementById('frame');
+frame.style.width = w + 'px';
+frame.style.height = h + 'px';
+frame.src = '../index.html?' + (p.get('q') || 'lang=en&level=1&nopublish=1');
+</script>
+</body></html>

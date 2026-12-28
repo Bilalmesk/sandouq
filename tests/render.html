@@ -46,6 +46,11 @@ if (!app) {
     const lv = parseLevel(LEVELS[i].rows);
     const players = [...doc.querySelectorAll('.piece.player')];
     const reasons = [];
+    // The room's own data first: a player or a box outside the grid is a data
+    // fault, and a renderer asked to draw one will happily draw it off the board.
+    if (lv.player < 0 || lv.player >= lv.w * lv.h) reasons.push(`player cell ${lv.player} outside a ${lv.w}x${lv.h} room`);
+    else if (lv.player % lv.w >= lv.w || Math.floor(lv.player / lv.w) >= lv.h) reasons.push('player cell wraps');
+    for (const b of lv.boxes) if (b < 0 || b >= lv.w * lv.h) reasons.push(`box cell ${b} outside the room`);
     if (players.length !== 1) reasons.push(`count ${players.length}`);
     const el = players[0];
     if (el) {
@@ -73,6 +78,10 @@ if (!app) {
         if (Math.abs(cx - wantX) > 2 || Math.abs(cy - wantY) > 2) {
           reasons.push(`off cell by ${Math.round(cx - wantX)},${Math.round(cy - wantY)}`);
         }
+        // and it has to be on the board, not beside it: a sprite placed at a cell
+        // one past the last column draws outside the grid without complaining.
+        const inside = rect.left >= boardRect.left - 1 && rect.top >= boardRect.top - 1 && rect.right <= boardRect.right + 1 && rect.bottom <= boardRect.bottom + 1;
+        if (!inside) reasons.push(`player outside the board ${Math.round(rect.left - boardRect.left)}..${Math.round(rect.right - boardRect.left)} of ${Math.round(boardRect.width)}`);
       }
       // something painted over it at its centre?
       const top = doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);

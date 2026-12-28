@@ -8,7 +8,7 @@ export const STRINGS = {
     play: 'Play',
     daily: 'Daily puzzle',
     mission: 'Daily mission',
-    missionToday: 'One room, the same for everyone, all day. It changes at 00:00 UTC - 01:00 in Morocco.',
+    missionToday: 'One room, the same for everyone, all day. It changes at 00:00 UTC.',
     about: 'How to play',
     close: 'Close',
     moves: 'Moves',
