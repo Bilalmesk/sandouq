@@ -49,14 +49,31 @@ if (!app) {
   check('player one has a time on level 2', Boolean(board1.mine), board1.mine ? board1.mine.timeMs + 'ms' : 'none');
   const firstTime = board1.mine ? board1.mine.timeMs : 0;
 
+  // A second player is a second browser, not a second name: players are keyed by
+  // the id this browser holds. So the second player's record is written the way
+  // a returning visitor's would be - under another id - and the board has to
+  // show both, rank the faster one first, and still know which row is mine.
   app.setProfile('Guest');
   await sleep(1200);
-  await play(app, 2);
+  const storeNow = app.getStore();
+  const otherId = 'p_second000001';
+  const otherRecord = { level: 2, login: '', timeMs: firstTime + 5000, movesCount: 40, pushes: 9, ts: Date.now() };
+  storeNow.local = storeNow.local || {};
+  storeNow.local[otherId] = { 1: otherRecord };
+  frame.contentWindow.localStorage.setItem('sandouq.v1', JSON.stringify(storeNow));
+  frame.contentWindow.location.reload();
+  app = null;
+  for (let i = 0; i < 120 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  app.loadLevel(1);
+  await sleep(150);
   const board2 = app.localBoard('time');
   check('two players are on the board', board2.total === 2, `total ${board2.total}`);
-  check('the faster time ranks first', board2.ranked[0] && board2.ranked[0].login === 'You', board2.ranked.map((e) => e.login).join(','));
-  check('the current player sees their own rank', board2.mine && board2.mine.login === 'Guest' && board2.rank === 2, `rank ${board2.rank} of ${board2.total}`);
-  check('first solver is the earlier record', board2.first && board2.first.login === 'You', board2.first ? board2.first.login : 'none');
+  check('the faster time ranks first', board2.ranked[0] && board2.ranked[0].login === 'Guest', board2.ranked.map((e) => e.login).join(','));
+  check('the current player sees their own rank', board2.mine && board2.mine.login === 'Guest' && board2.rank === 1, `rank ${board2.rank} of ${board2.total}`);
+  check('another player is shown as a guest, not as me', board2.ranked.some((e) => /^Player [0-9A-Z]{4}$/.test(e.login)), board2.ranked.map((e) => e.login).join(','));
   const beforeReload = board2.ranked.map((e) => `${e.login}:${e.timeMs}`).join('|');
   const standingBefore = app.standing();
   check('the comparison line reads as a standing', standingBefore.length > 0, standingBefore.slice(0, 80));
@@ -74,7 +91,7 @@ if (!app) {
     const after = app.localBoard('time');
     const afterReload = after.ranked.map((e) => `${e.login}:${e.timeMs}`).join('|');
     check('stored times survive the reload', afterReload === beforeReload, afterReload);
-    check('the ranking survives the reload', after.ranked[0] && after.ranked[0].login === 'You' && after.total === 2);
+    check('the ranking survives the reload', after.ranked[0] && after.ranked[0].login === 'Guest' && after.total === 2, after.ranked.map((e) => e.login).join(','));
     check('the profile survives the reload', app.profile() === 'Guest', app.profile());
     check('the comparison line is there after the reload', app.standing().length > 0, app.standing().slice(0, 80));
     check('level 2 kept its own best, not level 1\'s', after.ranked[0] && after.ranked[0].timeMs >= firstTime);

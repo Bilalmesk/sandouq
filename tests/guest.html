@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ guest player check</title></head>
+<body>
+<pre id="out">checking…</pre>
+<iframe id="frame" style="width:900px;height:700px;border:0"></iframe>
+<script type="module">
+// A player is the browser. This checks the three things that has to mean:
+// an id is made on the first visit with nothing asked, the same id and the same
+// records come back on a return, and clearing site data starts a new player
+// rather than half-restoring the old one.
+const out = document.getElementById('out');
+const frame = document.getElementById('frame');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+const pass = (name, ok, detail = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`);
+
+async function boot(tag) {
+  frame.src = `../index.html?lang=en&level=1&t=${tag}`;
+  let app = null;
+  for (let i = 0; i < 100 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  return app;
+}
+
+const fail = (e) => { out.textContent = 'ERROR ' + (e && e.stack ? e.stack : e); };
+window.addEventListener('error', (e) => fail(e.error || e.message));
+try {
+let app = await boot('a');
+if (!app) {
+  out.textContent = 'FAIL  the game did not boot';
+} else {
+  const id1 = app.getPlayerId();
+  pass('a first visit makes a player id without asking anything', /^p_[0-9a-z]{12}$/i.test(id1 || ''), id1);
+  pass('the id is kept in this browser', Boolean(frame.contentWindow.localStorage.getItem('sandouq.v1')), '');
+
+  // solve the first level, the way a player would
+  app.finishLevel();
+  await sleep(150);
+  const store1 = app.getStore();
+  const rec = store1.local && store1.local[id1] && store1.local[id1][0];
+  pass('a solved level is recorded under that id', Boolean(rec), rec ? `${rec.moves}m ${rec.pushes}p` : 'no record');
+  const board1 = app.localBoard('time');
+  pass('the player appears on the board', Boolean(board1.mine) && board1.rank === 1, `rank ${board1.rank} of ${board1.total}`);
+  pass('the board row is the player themselves, not a stranger', Boolean(board1.mine) && board1.mine.level === 1, board1.mine ? board1.mine.login : 'none');
+
+  // come back
+  app = await boot('b');
+  const id2 = app.getPlayerId();
+  pass('coming back keeps the same player', id2 === id1, `${id1} -> ${id2}`);
+  const store2 = app.getStore();
+  pass('coming back keeps the records', Boolean(store2.local && store2.local[id2] && store2.local[id2][0]));
+  pass('coming back resumes on the same level', app.getLevelIndex() === 0, `level index ${app.getLevelIndex()}`);
+
+  // clear site data
+  frame.contentWindow.localStorage.clear();
+  app = await boot('c');
+  const id3 = app.getPlayerId();
+  pass('clearing site data starts a new player', id3 !== id1 && /^p_/i.test(id3 || ''), `${id1} -> ${id3}`);
+  const store3 = app.getStore();
+  pass('the new player does not inherit the old records', !(store3.local && store3.local[id3] && store3.local[id3][0]));
+
+  const failures = lines.filter((l) => l.startsWith('FAIL')).length;
+  out.textContent = lines.join('\n') + `\n\n${lines.length - failures} pass, ${failures} fail`;
+  window.__results = lines;
+}
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

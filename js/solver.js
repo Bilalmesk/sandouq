@@ -187,6 +187,21 @@ function assignBound(boxes, table) {
   return dp[size - 1] >= INF ? INF : dp[size - 1];
 }
 
+/** Distance from every cell to the nearest goal, walls only. */
+function nearestGoalDistance(level, table) {
+  const n = level.w * level.h;
+  const out = new Int32Array(n).fill(-1);
+  for (let c = 0; c < n; c++) {
+    let best = -1;
+    for (const d of table) {
+      const v = d[c];
+      if (v >= 0 && (best < 0 || v < best)) best = v;
+    }
+    out[c] = best < 0 ? 1e9 : best;
+  }
+  return out;
+}
+
 /** Binary heap on f = pushes so far + lower bound. */
 class OpenHeap {
   constructor() {
@@ -247,6 +262,11 @@ export function solve(level, start, opts = {}) {
   const dead = opts.dead || computeDead(level);
   const maxNodes = opts.maxNodes || 250000;
   const table = goalDistanceTable(level);
+  // Opt-in restriction used by the difficulty tooling: refuse any push that
+  // moves a box further from its nearest goal. A level that cannot be solved
+  // this way needs the player to move a box away first - the ordering problem
+  // that makes a room hard rather than long. Off by default.
+  const nearest = opts.monotone ? nearestGoalDistance(level, table) : null;
 
   const stamp = new Int32Array(w * h);
   let gen = 0;
@@ -309,6 +329,7 @@ export function solve(level, start, opts = {}) {
         const t = ty * w + tx;
         if (walls[t] || boxSet.has(t)) continue;
         if (dead[t] && !goals[t]) continue;
+        if (nearest && nearest[t] > nearest[b]) continue;
         const nextBoxes = withBox(node.boxes, b, t);
         if (frozen(nextBoxes, goals, walls, w, h, t)) continue;
         const nextSet = new Set(nextBoxes);

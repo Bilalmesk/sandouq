@@ -394,17 +394,53 @@ function stopTimer() {
 }
 
 // ------------------------------------------------------- local player records
+// A player is a browser, not an account: a random id made on the first visit and
+// kept in local storage. There is no sign-in, no name prompt, and nothing to
+// fill in before the first level - open the page, solve a level, appear on the
+// board. The same id is what keeps progress when the player comes back.
+function newPlayerId() {
+  const rnd =
+    globalThis.crypto && crypto.randomUUID
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : Math.random().toString(36).slice(2, 8) + Date.now().toString(36);
+  return 'p_' + rnd;
+}
+if (!store.playerId) {
+  store.playerId = newPlayerId();
+  saveStore();
+}
 // The board has one shape whether the entries come from this device or from the
 // scores repo. Local entries are written in the same record format as the ones
 // posted to GitHub, so wiring sign-in later posts what is already here.
 const DEFAULT_PROFILE = '__you';
 
+// Times set before players had ids were stored under a typed name. Move them
+// under this browser's id once, so nobody loses what they already did.
+if (!store.migratedToPlayerId) {
+  store.local = store.local || {};
+  const legacy = Object.keys(store.local).filter((k) => k === DEFAULT_PROFILE || k === store.profile);
+  if (legacy.length) {
+    store.local[store.playerId] = store.local[store.playerId] || {};
+    for (const k of legacy) {
+      for (const [lvl, rec] of Object.entries(store.local[k] || {})) {
+        const prev = store.local[store.playerId][lvl];
+        if (!prev || rec.timeMs < prev.timeMs) store.local[store.playerId][lvl] = rec;
+      }
+      delete store.local[k];
+    }
+  }
+  store.migratedToPlayerId = true;
+  saveStore();
+}
+
 function profileKey() {
-  return store.profile || DEFAULT_PROFILE;
+  return store.playerId;
 }
 
 function displayName(key) {
-  return key === DEFAULT_PROFILE ? t(lang, 'youName') : key;
+  if (key === store.playerId) return store.profile || t(lang, 'youName');
+  if (typeof key === 'string' && key.startsWith('p_')) return `${t(lang, 'guestName')} ${key.slice(-4).toUpperCase()}`;
+  return key;
 }
 
 function profileName() {
@@ -437,7 +473,7 @@ function localBoard(sort = 'time') {
 }
 
 function recordEntry(index, entry) {
-  const name = profileName();
+  const name = store.playerId;
   store.local = store.local || {};
   store.local[name] = store.local[name] || {};
   const prev = store.local[name][index];
@@ -748,7 +784,7 @@ function renderAbout() {
       <li>${t(lang, 'creditsMicroban')}</li>
       <li>${t(lang, 'creditsGenerated')}</li>
     </ul>
-    <p class="note">${t(lang, 'scoresNote')}</p>`;
+    <p class="note">${t(lang, 'scoresNote')}</p><p class="note">${t(lang, 'guestNote')}</p>`;
 }
 
 function renderScores() {
@@ -1090,6 +1126,8 @@ window.__sandouq = {
   finishLevel,
   dailyIndex,
   localBoard: (sort) => localBoard(sort),
+  getPlayerId: () => store.playerId,
+  getStore: () => JSON.parse(JSON.stringify(store)),
   setProfile: (name) => {
     store.profile = name;
     saveStore();
