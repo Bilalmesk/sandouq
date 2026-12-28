@@ -113,36 +113,29 @@ solver can never see. `tools/gen.js` rebuilds
 
 Two boards, same shape.
 
-**On this device** needs no network and no account. Every solve records a time,
-moves and pushes under the current player name; the name can be changed in the
-panel, so a second person on the same browser makes a real second entry. Each
-level shows the best time, who got there first, and where the current player
-stands: rank out of the field, plus a percentile once there are eight players
-and rank alone below that. `tests/compare.html` proves it survives a reload.
+**On this device** needs no network and no account. A player is this browser: a
+random id is made on the first visit, with no prompt and no modal, and kept in
+local storage. Every solve records a time, moves and pushes under that id, and a
+returning browser keeps its id, its records and the level it was on. The name is
+optional and can be changed in the panel; anyone on the same browser shares the
+same player, and clearing site data starts a new one. Each level shows the best
+time, who got there first, and where the current player stands: rank out of the
+field, plus a percentile once there are eight players and rank alone below that.
+`tests/compare.html` proves it survives a reload and `tests/guest.html` proves
+the id is made, kept and replaced correctly.
 
-**Everyone** is the GitHub board described below. When sign-in is wired, the
-local records are what gets posted, so nothing is retyped.
-
+**Everyone** reads entries that have been published to the scores repo. It is
+read-only: there is no sign-in, no token field and no way to post from the page.
+Every entry it does read carries its move list, and the page replays it against
+the level before showing it, so the moves and pushes on that board are the ones
+the replay produced rather than the ones an entry claimed. Ranking can be
+switched between time and pushes.
 
 Scores live in a second repo, `Bilalmesk/sandouq-scores`, one issue per entry
-labelled `score`, read through the public GitHub API. Each entry carries the
-level, the full move list and the reported time.
-
-The page replays every entry against the level before showing it. Anything that
-does not end with the level solved is dropped, and the moves and pushes shown
-are the ones the replay produced, not the ones the entry claimed. Ranking can be
-switched between time and pushes; pushes are the number that cannot lie, because
-they are recomputed here.
+labelled `score`, read through the public GitHub API with no credentials.
 
 A time is the one number a static page cannot check: a move list carries no
 timing. Times are therefore labelled *reported* everywhere they appear.
-
-Posting an entry needs a GitHub token with `issues: write` on the scores repo.
-Sign-in with GitHub's device flow needs a relay, because github.com's OAuth
-endpoints send no CORS headers and a static page cannot call them; set
-`GITHUB_CLIENT_ID` and `DEVICE_PROXY` in `js/config.js` to the values from that
-relay. With both empty, the leaderboard still reads and ranks scores and says
-sign-in is unavailable instead of breaking.
 
 ## Deploy (GitHub Pages)
 

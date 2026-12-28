@@ -1,6 +1,12 @@
-// leaderboard.js — scores live as issues in a GitHub repo, because a static
-// page has no database. Every entry carries its move list; nothing is shown
-// until that move list has been replayed here and ends with the level solved.
+// leaderboard.js — the shared board, read-only.
+//
+// Entries live as issues in a public repo, because a static page has no
+// database. Every entry carries its move list; nothing is shown until that move
+// list has been replayed here and ends with the level solved.
+//
+// Reading needs no credentials: it is the public API on a public repo. Nothing
+// in this file posts, signs in, or holds a secret, and the page has no field
+// that accepts one.
 import { LEVELS } from './levels.js';
 import { parseLevel, replay } from './engine.js';
 import { SCORES_REPO } from './config.js';
@@ -12,12 +18,6 @@ const LABEL = 'score';
 
 function repoPath() {
   return `/repos/${SCORES_REPO.owner}/${SCORES_REPO.repo}`;
-}
-
-function headers(token) {
-  const h = { Accept: 'application/vnd.github+json' };
-  if (token) h.Authorization = 'Bearer ' + token;
-  return h;
 }
 
 export function levelOf(entry) {
@@ -75,11 +75,11 @@ export function verifyEntries(entries) {
   return { valid, rejected };
 }
 
-export async function fetchEntries(token) {
+export async function fetchEntries() {
   const cached = readCache();
   if (cached) return { ...cached, cached: true };
   const res = await fetch(`${API}${repoPath()}/issues?state=all&labels=${LABEL}&per_page=100`, {
-    headers: headers(token),
+    headers: { Accept: 'application/vnd.github+json' },
   });
   if (!res.ok) {
     const err = new Error(res.status === 404 ? 'repo-not-found' : 'http-' + res.status);
@@ -149,33 +149,6 @@ export function boardFor(entries, levelIndex, me, sort = 'time') {
   };
 }
 
-export async function whoami(token) {
-  const res = await fetch(`${API}/user`, { headers: headers(token) });
-  if (!res.ok) throw new Error('http-' + res.status);
-  const user = await res.json();
-  return user.login;
-}
-
-export async function postEntry({ token, level, moves, timeMs }) {
-  const body = JSON.stringify({ v: 1, level, moves, timeMs: Math.round(timeMs) });
-  const res = await fetch(`${API}${repoPath()}/issues`, {
-    method: 'POST',
-    headers: { ...headers(token), 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      title: `level ${level} · ${formatClock(timeMs)} · ${moves.length} moves`,
-      body: '```json\n' + body + '\n```',
-      labels: [LABEL],
-    }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(res.status === 410 ? 'issues-disabled' : `http-${res.status} ${text.slice(0, 120)}`);
-  }
-  clearCache();
-  const issue = await res.json();
-  return { url: issue.html_url, number: issue.number };
-}
-
 export function formatClock(ms) {
   const value = Math.max(0, Number(ms) || 0);
   // One rule, no boundary that disagrees with itself: tenths of a second under a
@@ -186,42 +159,3 @@ export function formatClock(ms) {
   const s = total % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
-
-// ---- device flow -----------------------------------------------------------
-// github.com sends no CORS headers, so these two calls must go through a relay.
-// With DEVICE_PROXY empty the UI reports sign-in as unavailable.
-export function deviceFlowReady() {
-  return Boolean(GITHUB_CLIENT_ID && DEVICE_PROXY);
-}
-
-export async function startDeviceFlow() {
-  const res = await fetch(`${DEVICE_PROXY}/device/code`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_id: GITHUB_CLIENT_ID, scope: 'public_repo' }),
-  });
-  if (!res.ok) throw new Error('device-code-' + res.status);
-  return res.json();
-}
-
-export async function pollDeviceFlow(deviceCode, intervalSec, signal) {
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  for (;;) {
-    if (signal && signal.aborted) throw new Error('aborted');
-    await wait(Math.max(5, intervalSec) * 1000);
-    const res = await fetch(`${DEVICE_PROXY}/access_token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: GITHUB_CLIENT_ID,
-        device_code: deviceCode,
-        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (data.access_token) return data.access_token;
-    if (data.error && data.error !== 'authorization_pending') throw new Error(data.error);
-  }
-}
-
-import { GITHUB_CLIENT_ID, DEVICE_PROXY } from './config.js';

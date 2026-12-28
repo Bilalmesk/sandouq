@@ -3,7 +3,6 @@ import { COLLECTIONS, LEVELS } from './levels.js';
 import { parseLevel, createState, move, undo, isSolved, DIR_CHARS } from './engine.js';
 import { solve } from './solver.js';
 import { t } from './i18n.js';
-import { TOKEN_KEY, GITHUB_CLIENT_ID, DEVICE_PROXY } from './config.js';
 import * as lb from './leaderboard.js';
 
 const STORE_KEY = 'sandouq.v1';
@@ -17,6 +16,14 @@ const sheet = $('sheet');
 const sheetBody = $('sheet-body');
 const sheetTitle = $('sheet-title');
 
+// A previous version of this page kept a GitHub token in this browser. Nothing
+// reads it any more and nothing should: drop it, so no visitor is left holding a
+// credential for a page that cannot use one.
+try {
+  localStorage.removeItem('sandouq.token');
+} catch {
+  /* storage blocked: nothing to clean */
+}
 let store = loadStore();
 let lang = store.lang || ((navigator.language || 'en').toLowerCase().startsWith('ar') ? 'ar' : 'en');
 let theme = store.theme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -49,7 +56,6 @@ let solvedThisRun = false;
 let loaded = false;
 let replaying = false;
 let sheetView = null;
-let me = store.login || '';
 let scoreState = { status: 'idle', entries: [], error: '', sort: 'time', rejected: 0 };
 
 // ---------------------------------------------------------------- storage
@@ -410,8 +416,8 @@ if (!store.playerId) {
   saveStore();
 }
 // The board has one shape whether the entries come from this device or from the
-// scores repo. Local entries are written in the same record format as the ones
-// posted to GitHub, so wiring sign-in later posts what is already here.
+// scores repo: level, time, moves, pushes. Local records are written in that
+// same shape, so a board that can be posted to later has nothing to retype.
 const DEFAULT_PROFILE = '__you';
 
 // Times set before players had ids were stored under a typed name. Move them
@@ -829,14 +835,14 @@ function renderScores() {
   } else if (scoreState.status === 'error') {
     parts.push(`<p class="empty">${t(lang, 'scoresError')}</p><p class="note">${escapeHtml(scoreState.error)}</p>`);
   } else {
-    const board = lb.boardFor(scoreState.entries, levelIndex, me, scoreState.sort);
+    const board = lb.boardFor(scoreState.entries, levelIndex, '', scoreState.sort);
     if (!board.ranked.length) {
       parts.push(`<p class="empty">${t(lang, 'noScores')}</p>`);
     } else {
       parts.push('<div class="board-list">');
       board.fastest.forEach((entry, i) => {
         parts.push(
-          `<div class="board-row${entry.login === me ? ' you' : ''}"><span class="pos">${i + 1}</span><span class="who">${escapeHtml(entry.login)}</span><span class="tm">${lb.formatClock(entry.timeMs)}</span><span class="mp">${entry.pushes}p · ${entry.movesCount}m <button class="btn tiny" data-watch="${entry.issue}">${t(lang, 'replay')}</button></span></div>`
+          `<div class="board-row"><span class="pos">${i + 1}</span><span class="who">${escapeHtml(entry.login)}</span><span class="tm">${lb.formatClock(entry.timeMs)}</span><span class="mp">${entry.pushes}p · ${entry.movesCount}m <button class="btn tiny" data-watch="${entry.issue}">${t(lang, 'replay')}</button></span></div>`
         );
       });
       parts.push('</div>');
@@ -845,10 +851,9 @@ function renderScores() {
           `<p class="note">${t(lang, 'firstSolver')}: ${escapeHtml(board.first.login)} · ${new Date(board.first.ts).toLocaleDateString(lang === 'ar' ? 'ar' : undefined)}</p>`
         );
       }
-      parts.push(`<div class="standing"><div class="big">${standingHeadline(board)}</div>${standingDetail(board) ? `<p class="note">${standingDetail(board)}</p>` : ''}</div>`);
     }
     parts.push(`<p class="note">${t(lang, 'verifyFirst')} ${t(lang, 'scoresNote')}</p>`);
-    parts.push(postBlock());
+    parts.push(`<p class="note">${t(lang, 'sharedNote')}</p>`);
   }
 
   sheetBody.innerHTML = parts.join('');
@@ -882,109 +887,13 @@ function renderScores() {
       flashNote(t(lang, 'profileSet'));
     });
   }
-  wireAuth();
-}
-
-function postBlock() {
-  const canPost = solvedThisRun && Boolean(store.token);
-  const parts = [];
-  if (!lb.deviceFlowReady() && !store.token) {
-    parts.push(`<p class="note">${t(lang, 'signInUnavailable')}</p>`);
-  }
-  if (store.token) {
-    parts.push(
-      `<p class="note">${t(lang, 'tokenStored')} ${me ? '@' + escapeHtml(me) : ''}</p><div class="field"><button class="btn primary" id="btn-post" ${canPost ? '' : 'disabled'}>${t(lang, 'postScore')}</button><button class="btn ghost" id="btn-signout">${t(lang, 'signOut')}</button></div>`
-    );
-  } else {
-    if (lb.deviceFlowReady()) {
-      parts.push(`<div class="field"><button class="btn primary" id="btn-device">${t(lang, 'signIn')}</button></div>`);
-    }
-    parts.push(
-      `<p class="section-title">${t(lang, 'signIn')}</p><div class="field"><input id="token-input" type="password" autocomplete="off" placeholder="ghp_… / github_pat_…"><button class="btn" id="btn-token">${t(lang, 'tokenSave')}</button></div><p class="note">${t(lang, 'tokenLabel')}</p>`
-    );
-  }
-  return parts.join('');
-}
-
-function wireAuth() {
-  const post = $('btn-post');
-  if (post) {
-    post.addEventListener('click', async () => {
-      post.disabled = true;
-      try {
-        await lb.postEntry({ token: store.token, level: levelIndex + 1, moves: moveList.join(''), timeMs: elapsed });
-        lb.clearCache();
-        flashNote(t(lang, 'posted'));
-        scoreState = { ...scoreState, status: 'idle', entries: [] };
-        renderScores();
-      } catch (err) {
-        flashNote(t(lang, 'postFailed', { msg: String(err.message || err) }));
-        post.disabled = false;
-      }
-    });
-  }
-  const out = $('btn-signout');
-  if (out) {
-    out.addEventListener('click', () => {
-      store.token = '';
-      store.login = '';
-      me = '';
-      localStorage.removeItem(TOKEN_KEY);
-      saveStore();
-      renderScores();
-    });
-  }
-  const tokenBtn = $('btn-token');
-  if (tokenBtn) {
-    tokenBtn.addEventListener('click', async () => {
-      const input = $('token-input');
-      const value = (input.value || '').trim();
-      if (!value) return;
-      tokenBtn.disabled = true;
-      try {
-        const login = await lb.whoami(value);
-        store.token = value;
-        store.login = login;
-        me = login;
-        saveStore();
-        localStorage.setItem(TOKEN_KEY, value);
-        renderScores();
-      } catch {
-        flashNote(t(lang, 'tokenBad'));
-        tokenBtn.disabled = false;
-      }
-    });
-  }
-  const device = $('btn-device');
-  if (device) {
-    device.addEventListener('click', async () => {
-      device.disabled = true;
-      try {
-        const flow = await lb.startDeviceFlow();
-        sheetBody.insertAdjacentHTML(
-          'afterbegin',
-          `<div class="standing"><p>${t(lang, 'deviceCode', { code: escapeHtml(flow.user_code) })}</p><p class="note"><a href="${flow.verification_uri}" target="_blank" rel="noopener">${flow.verification_uri}</a></p></div>`
-        );
-        const token = await lb.pollDeviceFlow(flow.device_code, flow.interval);
-        const login = await lb.whoami(token);
-        store.token = token;
-        store.login = login;
-        me = login;
-        saveStore();
-        renderScores();
-      } catch (err) {
-        flashNote(t(lang, 'postFailed', { msg: String(err.message || err) }));
-        device.disabled = false;
-      }
-    });
-  }
 }
 
 async function loadScores() {
   scoreState.status = 'loading';
   renderScores();
   try {
-    const { entries, rejected } = await lb.fetchEntries(store.token);
+    const { entries, rejected } = await lb.fetchEntries();
     scoreState = { ...scoreState, status: 'ready', entries, rejected: rejected || 0 };
   } catch (err) {
     scoreState = { ...scoreState, status: 'error', error: String(err.message || err) };
