@@ -243,6 +243,25 @@ export async function boardEntries(levelIndex) {
   return { ...verifyRows(rows, levelIndex), ok };
 }
 
+/**
+ * Remove this browser's rows from one level's document. Used by the checks, so
+ * that running them never leaves a "PanelCheck" on the board a player sees.
+ */
+export async function removeEntries(levelIndex, playerIds) {
+  const shard = shardOf(levelIndex);
+  const found = await docFor(shard);
+  if (!found) return 0;
+  const doc = found.doc;
+  doc.levels = doc.levels || {};
+  const before = doc.levels[levelIndex] || [];
+  const rows = before.filter((r) => !playerIds.includes(r[0]));
+  if (rows.length === before.length) return 0;
+  if (rows.length) doc.levels[levelIndex] = rows;
+  else delete doc.levels[levelIndex];
+  await putDoc(found.slot.id, found.slot.key, doc);
+  return before.length - rows.length;
+}
+
 /** Put this player's solve on the board. Returns what the board now holds. */
 export async function publishEntry({ playerId, name, levelIndex, timeMs, pushes, moves, movesString, ts }) {
   const shard = shardOf(levelIndex);

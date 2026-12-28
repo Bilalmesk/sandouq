@@ -9,7 +9,7 @@
 import { LEVELS } from '../js/levels.js';
 import { parseLevel } from '../js/engine.js';
 import { solve } from '../js/solver.js';
-import { mergeEntry, rankBoard, verifyRows, boardEntries, shardOf, docCount, publishEntry } from '../js/shared.js';
+import { mergeEntry, rankBoard, verifyRows, boardEntries, shardOf, docCount, publishEntry, removeEntries } from '../js/shared.js';
 
 const lines = [];
 const check = (name, ok, extra = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
@@ -65,6 +65,9 @@ try {
   });
   const after = await boardEntries(0);
   check('a solve written from the page reads back', after.valid.some((e) => e.playerId === mine), `${after.valid.length} entries`);
+  await removeEntries(0, [mine]);
+  const cleaned = await boardEntries(0);
+  check('the check removes its own entry', !cleaned.valid.some((e) => e.playerId === mine), `${cleaned.valid.length} left`);
 } catch (err) {
   check('the live store round trip ran', false, String(err && err.message ? err.message : err));
 }

@@ -73,7 +73,7 @@ export const STRINGS = {
     guestName: 'Player',
     guestNote: 'This board lives in this browser. Anyone using the same browser shares this player, clearing site data starts a new one, and nothing here stops someone editing their own times.',
     localNote: 'Kept in this browser.',
-    sharedNote: 'Everyone who plays is on this board: a player is this browser, not an account. Clearing site data starts a new player, two people on one browser share one, and nothing stops someone editing their own entry.',
+    sharedNote: 'Everyone who plays is on this board: a player is this browser, not an account. Clearing site data starts a new player, two people on one browser share one, and nothing stops someone editing their own entry. The board is kept on a free public store, so anyone can read it and the service can clear it.',
     onlyYou: 'Only your time so far — 1 of 1.',
     playingAs: 'Playing as',
     profileSet: 'Name saved. Times you set from now on are recorded under it.',

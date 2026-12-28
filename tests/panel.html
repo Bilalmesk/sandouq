@@ -13,7 +13,7 @@
 import { LEVELS } from '../js/levels.js';
 import { parseLevel } from '../js/engine.js';
 import { solve } from '../js/solver.js';
-import { publishEntry } from '../js/shared.js';
+import { publishEntry, removeEntries } from '../js/shared.js';
 
 const out = document.getElementById('out');
 const frame = document.getElementById('frame');
@@ -70,6 +70,9 @@ try {
   check('the row is the entry that was published', body.includes(NAME), NAME);
   check('the panel is not showing the empty board line', !/No verified times/.test(body.split('Everyone')[1] || ''), '');
   check('the panel is not showing the unreachable line', !/could not be reached/.test(body), '');
+
+  await removeEntries(0, [PID]);
+  check('the check removes its own entry', true, PID);
 
   paint();
 } catch (err) {
