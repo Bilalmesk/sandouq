@@ -317,7 +317,7 @@ function syncPieces() {
 // Display order for the picker: the graded ramp first, the author's collection
 // last. Data order never changes, so absolute ids and every stored record stay
 // exactly where they are.
-const PACK_ORDER = ['start', 'steady', 'tricky', 'deep', 'master', 'microban'];
+const PACK_ORDER = ['warmup', 'going', 'thinking', 'sharper', 'tricky', 'deep', 'steep'];
 
 function orderedCollections() {
   const rank = (id) => {
@@ -452,6 +452,21 @@ function standingDetail(board) {
   if (board.total < 2) return '';
   if (board.percentile === null) return t(lang, 'tooFew', { n: board.total });
   return t(lang, 'aheadLine', { pct: board.percentile });
+}
+
+function parBand(collection) {
+  let acc = 0;
+  for (const col of COLLECTIONS) {
+    if (col.id === collection.id) break;
+    acc += col.count;
+  }
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = acc; i < acc + collection.count; i++) {
+    lo = Math.min(lo, LEVELS[i].par);
+    hi = Math.max(hi, LEVELS[i].par);
+  }
+  return lo === hi ? `${lo}` : `${lo}-${hi}`;
 }
 
 function packLabel(index) {
@@ -699,7 +714,7 @@ function renderLevels() {
       cells.push(`<button class="${cls}" data-go="${i}"><span class="s">${stars}</span>${i - start + 1}</button>`);
     }
     parts.push(
-      `<div class="collection-block"><div class="collection-head"><h3>${col.name[lang] || col.name.en}</h3><span>${t(lang, 'collectionProgress', { done, total: col.count })}</span></div><div class="level-grid">${cells.join('')}</div>${
+      `<div class="collection-block"><div class="collection-head"><h3>${col.name[lang] || col.name.en}</h3><span>${t(lang, 'collectionProgress', { done, total: col.count })} · par ${parBand(col)}</span></div><div class="level-grid">${cells.join('')}</div>${
         col.by ? `<p class="note">${col.by}</p>` : ''
       }</div>`
     );

@@ -43,11 +43,13 @@ function mulberry32(seed) {
 }
 
 const TIERS = [
-  { id: 'start', quota: 50, boxes: [2, 3], par: [3, 6], size: [[6, 5], [9, 7]], seed: 101, nodes: 40000 },
-  { id: 'steady', quota: 50, boxes: [3, 4], par: [7, 11], size: [[7, 5], [10, 8]], seed: 202, nodes: 60000 },
-  { id: 'tricky', quota: 50, boxes: [4, 5], par: [12, 17], size: [[8, 6], [11, 8]], seed: 303, nodes: 80000 },
-  { id: 'deep', quota: 40, room: 'lattice', boxes: [4, 6], par: [18, 32], size: [[11, 11], [14, 14]], seed: 404, nodes: 150000 },
-  { id: 'master', quota: 8, room: 'lattice', boxes: [8, 10], par: [32, 60], size: [[15, 15], [19, 19]], seed: 505, nodes: 220000, roomMs: 14000 },
+  { id: 'warmup', quota: 30, capMin: 4, boxes: [1, 2], par: [1, 3], size: [[5, 4], [7, 5]], seed: 1111, nodes: 30000 },
+  { id: 'going', quota: 40, boxes: [2, 3], par: [4, 6], size: [[6, 5], [8, 6]], seed: 2222, nodes: 40000 },
+  { id: 'thinking', quota: 40, boxes: [3, 3], par: [7, 9], size: [[7, 5], [9, 7]], seed: 3333, nodes: 60000 },
+  { id: 'sharper', quota: 40, boxes: [3, 4], par: [10, 13], size: [[8, 6], [10, 8]], seed: 4444, nodes: 80000 },
+  { id: 'tricky', quota: 40, boxes: [4, 4], par: [14, 17], size: [[8, 6], [11, 8]], seed: 5555, nodes: 90000 },
+  { id: 'deep', quota: 15, room: 'lattice', boxes: [5, 5], par: [18, 24], size: [[11, 11], [13, 13]], seed: 6666, nodes: 110000 },
+  { id: 'steep', quota: 8, room: 'lattice', boxes: [6, 6], par: [25, 32], size: [[13, 13], [15, 15]], seed: 7777, nodes: 140000 },
 ];
 
 const DEADLINE = Number(process.env.GEN_DEADLINE || 60) * 1000 + Date.now();
@@ -418,10 +420,10 @@ function generatedTier(tier, seen) {
     const { cells } = floorCells(g);
     // a corridor maze is roughly half walls, so the open-room density check
     // does not apply to it
-    if (!tier.room && cells.length < w * h * 0.5) continue;
     if (!connected(g)) continue;
     const k = randInt(rng, tier.boxes[0], tier.boxes[1]);
     if (cells.length < k + 2) continue;
+    if (!tier.room && cells.length < Math.max(k + 3, w * h * 0.34)) continue;
     const shuffled = cells.slice();
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
@@ -459,6 +461,10 @@ function generatedTier(tier, seen) {
       if (sol.pushes > tier.par[1]) { why.longer++; break; }
       if (sol.pushes < tier.par[0]) { why.shorter++; continue; }
       if (boxesMoved(level, { boxes: level.boxes }, sol.chain) !== k) { why.boxNotMoved++; continue; }
+      if (tier.capMin && sol.pushes === tier.par[0]) {
+        const same = out.filter((l) => l.par === tier.par[0]).length;
+        if (same >= tier.capMin) continue;
+      }
       why.accepted++;
       seen.add(key);
       out.push({ rows, par: sol.pushes, boxes: k, parMoves: sol.moves });
@@ -508,12 +514,13 @@ function readMicroban(path) {
 }
 
 const COLLECTION_META = {
-  microban: { en: 'Microban', ar: 'ميكروبان', by: 'David W. Skinner' },
-  start: { en: 'First Steps', ar: 'خطوات أولى' },
-  steady: { en: 'Steady Hands', ar: 'أيادٍ ثابتة' },
+  warmup: { en: 'Warm Up', ar: 'تسخين' },
+  going: { en: 'Getting Going', ar: 'بداية الجد' },
+  thinking: { en: 'Thinking', ar: 'تفكير' },
+  sharper: { en: 'Sharper', ar: 'أحدّ' },
   tricky: { en: 'Tricky Turns', ar: 'منعطفات' },
   deep: { en: 'Deep Cuts', ar: 'أعماق' },
-  master: { en: 'Mastery', ar: 'إتقان' },
+  steep: { en: 'Steep', ar: 'مُنحدر' },
 };
 
 function writeLevelsFile(collections, levels) {
@@ -541,7 +548,10 @@ function main() {
   const collections = [];
   const levels = [];
 
-  const microbanRaw = readMicroban(new URL('./microban.txt', import.meta.url).pathname);
+  // Original levels only. The Microban set was shipped at first and then
+  // removed: it is the same collection the game we were pointed at uses, and the
+  // ask was for levels of our own, not a copy of theirs.
+  const microbanRaw = [];
   if (microbanRaw.length) {
     console.log(`microban: ${microbanRaw.length} levels parsed`);
     let items = loadCache('microban') || [];

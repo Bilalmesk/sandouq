@@ -39,60 +39,42 @@ the pad under it.
 
 ## Levels
 
-| Collection | Levels | Source |
+205 levels, in six packs that climb:
+
+| Pack | Levels | Par (fewest pushes) |
 | --- | --- | --- |
-| Microban | 138 | David W. Skinner's set, redistributed with credit |
-| First Steps | 50 | generated, par 3-6 |
-| Steady Hands | 50 | generated, par 7-11 |
-| Tricky Turns | 50 | generated, par 12-17 |
-| Deep Cuts | 40 | generated, par 18-31 |
+| Warm Up | 30 | 1-3 |
+| Getting Going | 40 | 4-6 |
+| Thinking | 40 | 7-9 |
+| Sharper | 40 | 10-13 |
+| Tricky Turns | 40 | 14-17 |
+| Deep Cuts | 15 | 18-22 |
 
-**328 shipped.** Mastery (par 32+) is not shipped: the generator has not landed a
-single level in that band yet, so the pack is empty rather than padded. Details
-of how the bands were reached, because the numbers are the honest part:
+Difficulty rises with the level number and never goes backwards: the first four
+levels are a single push, the next pack adds a box, and the bands step up every
+forty levels. Within a pack the levels are sorted by par, so the climb is smooth
+rather than a flat run followed by a jump.
 
-- Levels are built backwards from a solved position and the reverse walk is a
-  guaranteed solution, so nothing is shipped unless the solver then solves it and
-  reports the same push count that is stored as par.
-- Random walks in open rooms top out at par 16. That is a property of the
-  construction, not of the search budget: adding time only produced more levels
-  under the band, never above it.
-- What did work was the room shape. Open rooms let a box be routed straight to
-  its mark; rooms two cells wide joined by two-wide doorways force the routing to
-  go the long way, and par 18-31 became reachable. One-cell mazes were tried
-  first and failed: in a one-cell corridor almost every cell is statically dead
-  for a box, so the walk cannot place boxes at all.
-- Mastery needs the same treatment at a larger size. It is unfinished work, not
-  a claim.
+**Every level is original.** They are built by `tools/gen.js`: start from a
+solved position, pull the boxes off their marks, and the reverse of that walk is
+a guaranteed solution. Each candidate is then run through the push-optimal solver
+in `js/solver.js`; only levels whose optimal push count lands in the pack's band
+are kept, and that count becomes the level's par. Nothing ships unless the solver
+solved it.
 
-Microban has 155 levels in the author's file; 17 are not shipped because this
-project's verifier could not confirm them inside its search budget (the large
-many-box ones). Shipping a level that might not be finishable is worse than
-shipping fewer, so they are out rather than unchecked. `tools/microban.txt` keeps
-the source file as downloaded.
+Provenance, stated plainly because it changed: the first version shipped David W.
+Skinner's Microban collection (138 levels), which is freely redistributable with
+credit. It has been removed. Microban is the same collection the game this one
+was pointed at uses, and the ask was for levels of our own rather than a copy of
+theirs, so the pack is gone and nothing third-party ships. The generator, not a
+level library, is now the only source.
 
-Generated levels are built backwards: start from a solved position, pull boxes
-off their goals, and the reverse of that walk is a guaranteed solution. Each
-candidate is then run through the push-optimal solver; only levels whose optimal
-push count lands in the pack's band are kept, and that push count becomes the
-level's par. Packs are sorted by par, so the numbers climb as you go.
+Mastery (par 23+) is not shipped: the generator could not land a level in that
+band inside a run. The hardest shipped level is par 22. Reaching higher needs the
+same thing that took Deep Cuts from zero to fifteen - a room shape that forces
+long routing - rather than more search time.
 
-David W. Skinner's terms: his sets "may be freely distributed provided they
-remain properly credited". Credit is kept here and in the game's About panel.
-
-## Numbering
-
-The interface counts inside a pack: First Steps runs 1 to 50, Deep Cuts runs 1
-to 40, and the HUD reads "Deep Cuts · 1 of 40". The pack order shown in the
-picker puts the graded ramp first and Microban last.
-
-Underneath, every level keeps a fixed absolute id, and that id is the only key
-used for stored bests, first-solver records, `#/play/<id>` links and anything
-posted to the scores repo. Relabelling is display only: `tests/renumber.html`
-solves a level, reads the stored record, reloads, and checks the record still
-resolves to the same absolute id with the same time and pushes.
-
-## Checks
+## Checks## Checks
 
 ```
 node tools/verify.js              # every level: solve, replay the solution, compare par

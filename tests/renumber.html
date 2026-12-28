@@ -25,7 +25,7 @@ let deepCount = 0;
 let startCount = 0;
 for (const c of COLLECTIONS) {
   if (c.id === 'deep') { deepStart = acc; deepCount = c.count; }
-  if (c.id === 'start') startCount = c.count;
+  if (c.id === 'warmup') startCount = c.count;
   acc += c.count;
 }
 
@@ -53,7 +53,7 @@ if (!app) {
   let startStart = 0;
   {
     let a = 0;
-    for (const c of COLLECTIONS) { if (c.id === 'start') { startStart = a; break; } a += c.count; }
+    for (const c of COLLECTIONS) { if (c.id === 'warmup') { startStart = a; break; } a += c.count; }
   }
   app.loadLevel(startStart);
   await sleep(80);
@@ -61,7 +61,7 @@ if (!app) {
   frame.contentWindow.location.hash = '#/levels';
   await sleep(300);
   const firstHead = frame.contentDocument.querySelector('.collection-head h3');
-  check('the picker lists the ramp pack first', firstHead && firstHead.textContent.trim() === 'First Steps', firstHead ? firstHead.textContent.trim() : 'none');
+  check('the picker lists the ramp pack first', firstHead && firstHead.textContent.trim() === 'Warm Up', firstHead ? firstHead.textContent.trim() : 'none');
   frame.contentWindow.location.hash = `#/play/${deepStart + 1}`;
   await sleep(200);
 
