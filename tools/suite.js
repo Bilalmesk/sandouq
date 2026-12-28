@@ -31,6 +31,7 @@ const PAGES = [
   ['guest', 60000],
   ['compare', 60000],
   ['credentials', 60000],
+  ['shared', 90000],
   ['renumber', 90000],
   ['play', 180000],
   ['next-level', 60000],

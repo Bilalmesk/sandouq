@@ -39,7 +39,7 @@ async function boot(url) {
   return app;
 }
 
-let app = await boot(`../index.html?lang=en&level=${deepStart + 1}`);
+let app = await boot(`../index.html?lang=en&level=${deepStart + 1}&nopublish=1`);
 if (!app) {
   check('the game booted', false);
   paint();

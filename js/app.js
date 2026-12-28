@@ -4,6 +4,7 @@ import { parseLevel, createState, move, undo, isSolved, DIR_CHARS } from './engi
 import { solve } from './solver.js';
 import { t } from './i18n.js';
 import * as lb from './leaderboard.js';
+import * as shared from './shared.js';
 
 const STORE_KEY = 'sandouq.v1';
 const DX = [0, 1, 0, -1];
@@ -584,11 +585,44 @@ function finishLevel() {
     at: Date.now(),
     moveList: moveList.join(''),
   });
+  publishSolve();
   $('win-best').hidden = !isBest;
   $('win-card').hidden = false;
   updatePreview();
   updateHud();
   updateStanding();
+}
+
+// ------------------------------------------------------- the shared board
+// A player is this browser, so a solve goes on the shared board with no prompt
+// and no sign-in. The name is whatever the player typed, or "Player ABCD" from
+// the id; it is published in English so one board reads the same in both
+// languages.
+function publishName() {
+  return (store.profile || '').trim().slice(0, 24) || 'Player ' + store.playerId.slice(-4).toUpperCase();
+}
+
+// The checks drive the real page, and a check must never put its own entries on
+// the live board: ?nopublish=1 turns the write off and leaves everything else on.
+const NO_PUBLISH = new URLSearchParams(location.search).has('nopublish');
+
+function publishSolve() {
+  if (!store.playerId || NO_PUBLISH) return;
+  scoreState = { ...scoreState, status: 'idle', entries: [] };
+  shared
+    .publishEntry({
+      playerId: store.playerId,
+      name: publishName(),
+      levelIndex,
+      timeMs: elapsed,
+      pushes: state.pushes,
+      moves: state.moves,
+      movesString: moveList.join(''),
+      ts: Date.now(),
+    })
+    .catch(() => {
+      /* the board is a shared extra, never a blocker: the local record stands */
+    });
 }
 
 function undoMove() {
@@ -832,17 +866,17 @@ function renderScores() {
   );
   if (scoreState.status === 'loading') {
     parts.push(`<p class="empty">${t(lang, 'loading')}</p>`);
-  } else if (scoreState.status === 'error') {
-    parts.push(`<p class="empty">${t(lang, 'scoresError')}</p><p class="note">${escapeHtml(scoreState.error)}</p>`);
+  } else if (scoreState.status === 'error' || scoreState.status === 'unreachable') {
+    parts.push(`<p class="empty">${t(lang, 'scoresError')}</p><p class="note">${escapeHtml(scoreState.error || t(lang, 'scoresOffline'))}</p>`);
   } else {
-    const board = lb.boardFor(scoreState.entries, levelIndex, '', scoreState.sort);
+    const board = shared.rankBoard(scoreState.entries, levelIndex, store.playerId, scoreState.sort);
     if (!board.ranked.length) {
       parts.push(`<p class="empty">${t(lang, 'noScores')}</p>`);
     } else {
       parts.push('<div class="board-list">');
       board.fastest.forEach((entry, i) => {
         parts.push(
-          `<div class="board-row"><span class="pos">${i + 1}</span><span class="who">${escapeHtml(entry.login)}</span><span class="tm">${lb.formatClock(entry.timeMs)}</span><span class="mp">${entry.pushes}p · ${entry.movesCount}m <button class="btn tiny" data-watch="${entry.issue}">${t(lang, 'replay')}</button></span></div>`
+          `<div class="board-row${entry.playerId === store.playerId ? ' you' : ''}"><span class="pos">${i + 1}</span><span class="who">${escapeHtml(entry.login)}</span><span class="tm">${lb.formatClock(entry.timeMs)}</span><span class="mp">${entry.pushes}p · ${entry.movesCount}m <button class="btn tiny" data-watch="${escapeHtml(entry.playerId)}">${t(lang, 'replay')}</button></span></div>`
         );
       });
       parts.push('</div>');
@@ -851,6 +885,7 @@ function renderScores() {
           `<p class="note">${t(lang, 'firstSolver')}: ${escapeHtml(board.first.login)} · ${new Date(board.first.ts).toLocaleDateString(lang === 'ar' ? 'ar' : undefined)}</p>`
         );
       }
+      parts.push(`<div class="standing"><div class="big">${standingHeadline(board)}</div>${standingDetail(board) ? `<p class="note">${standingDetail(board)}</p>` : ''}</div>`);
     }
     parts.push(`<p class="note">${t(lang, 'verifyFirst')} ${t(lang, 'scoresNote')}</p>`);
     parts.push(`<p class="note">${t(lang, 'sharedNote')}</p>`);
@@ -865,7 +900,7 @@ function renderScores() {
   }
   for (const btn of sheetBody.querySelectorAll('[data-watch]')) {
     btn.addEventListener('click', () => {
-      const entry = scoreState.entries.find((e) => e.issue === Number(btn.dataset.watch));
+      const entry = scoreState.entries.find((e) => e.playerId === btn.dataset.watch);
       if (entry) replayEntry(entry);
     });
   }
@@ -893,8 +928,8 @@ async function loadScores() {
   scoreState.status = 'loading';
   renderScores();
   try {
-    const { entries, rejected } = await lb.fetchEntries();
-    scoreState = { ...scoreState, status: 'ready', entries, rejected: rejected || 0 };
+    const { entries, rejected, ok } = await shared.boardEntries(levelIndex);
+    scoreState = { ...scoreState, status: ok ? 'ready' : 'unreachable', entries, rejected: rejected || 0 };
   } catch (err) {
     scoreState = { ...scoreState, status: 'error', error: String(err.message || err) };
   }
@@ -1019,6 +1054,7 @@ applyTheme();
 applyI18n();
 if (!location.hash) history.replaceState(null, '', `#/play/${levelIndex + 1}`);
 route();
+shared.touchIndex().catch(() => {});
 window.addEventListener('hashchange', route);
 
 // Test hook: used by tests/browser.html to drive the real UI headlessly.
@@ -1036,6 +1072,8 @@ window.__sandouq = {
   dailyIndex,
   localBoard: (sort) => localBoard(sort),
   getPlayerId: () => store.playerId,
+  getScores: () => ({ status: scoreState.status, entries: scoreState.entries.length, error: scoreState.error }),
+  boardEntries: (i) => shared.boardEntries(i),
   getStore: () => JSON.parse(JSON.stringify(store)),
   setProfile: (name) => {
     store.profile = name;

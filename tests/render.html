@@ -15,7 +15,7 @@ const out = document.getElementById('out');
 const frame = document.getElementById('frame');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-frame.src = '../index.html?lang=en&level=1';
+frame.src = '../index.html?lang=en&level=1&nopublish=1';
 let app = null;
 for (let i = 0; i < 120 && !app; i++) {
   await sleep(100);
@@ -101,7 +101,7 @@ if (!app) {
     // level we just left.
     const link = doc.createElement('iframe');
     link.style.cssText = 'width:1000px;height:800px;border:0';
-    link.src = `../index.html?lang=en&level=${n}`;
+    link.src = `../index.html?lang=en&level=${n}&nopublish=1`;
     document.body.appendChild(link);
     let app2 = null;
     for (let i = 0; i < 100 && !app2; i++) {

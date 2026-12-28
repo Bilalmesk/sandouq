@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ shared board check</title></head>
+<body>
+<pre id="out">checking…</pre>
+<script type="module">
+// The shared board with no accounts: the logic that merges and ranks entries,
+// and one real read from the store the page uses.
+import { LEVELS } from '../js/levels.js';
+import { parseLevel } from '../js/engine.js';
+import { solve } from '../js/solver.js';
+import { mergeEntry, rankBoard, verifyRows, boardEntries, shardOf, docCount, publishEntry } from '../js/shared.js';
+
+const lines = [];
+const check = (name, ok, extra = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+const paint = () => { document.getElementById('out').textContent = lines.join('\n'); window.__results = lines; };
+
+// --- logic, no network ----------------------------------------------------
+check('every level has a document', docCount() * 25 >= LEVELS.length, `${docCount()} documents`);
+check('levels map to their document', shardOf(0) === 0 && shardOf(24) === 0 && shardOf(25) === 1 && shardOf(LEVELS.length - 1) === docCount() - 1);
+{
+  let r = mergeEntry([], ['p_a', 'A', 9000, 10, 20, 1, 'URDL']);
+  check('a new entry is added', r.changed && r.rows.length === 1);
+  r = mergeEntry(r.rows, ['p_a', 'A', 8000, 9, 18, 2, 'URDL']);
+  check('a faster time replaces the slower one', r.changed && r.rows[0][2] === 8000);
+  r = mergeEntry(r.rows, ['p_a', 'A', 9000, 10, 20, 1, 'URDL']);
+  check('a slower time does not replace it', !r.changed && r.rows[0][2] === 8000);
+  let rows = mergeEntry([], ['p_mine', 'Me', 5000, 1, 1, 9, 'URDL']).rows;
+  for (let i = 0; i < 12; i++) rows = mergeEntry(rows, [`p_${i}`, 'x', 1000 + i, 1, 1, i, 'URDL']).rows;
+  check('the list is capped and keeps the fastest', rows.length === 6 && rows[0][2] === 1000, `${rows.length} rows`);
+}
+{
+  const lv = parseLevel(LEVELS[0].rows);
+  const sol = solve(lv, { player: lv.player, boxes: lv.boxes }, { maxNodes: 100000 });
+  const good = sol.dirs.map((d) => 'URDL'[d]).join('');
+  const rows = [
+    ['p_good', 'Good', 4000, sol.pushes, sol.dirs.length, 1, good],
+    ['p_bad', 'Bad', 100, 1, 1, 2, 'URDLURDL'],
+    ['p_junk', 'Junk', 200, 1, 1, 3, 'hello'],
+  ];
+  const { valid, rejected } = verifyRows(rows, 0);
+  check('a solving entry is kept', valid.length === 1 && valid[0].playerId === 'p_good');
+  check('a non-solving move list is dropped', rejected === 2, `${rejected} rejected`);
+  check('pushes come from the replay, not the entry', valid[0].pushes === sol.pushes, `${valid[0].pushes}p`);
+  const board = rankBoard(valid, 0, 'p_good', 'time');
+  check('the player finds themselves on the board', board.mine && board.rank === 1 && board.total === 1);
+}
+
+// --- the live store -------------------------------------------------------
+try {
+  const read = await boardEntries(0);
+  check('the live board answers for level 1', Array.isArray(read.valid), `${read.valid.length} entries, ${read.rejected} rejected`);
+  const mine = 'p_check000002';
+  const lv = parseLevel(LEVELS[0].rows);
+  const sol = solve(lv, { player: lv.player, boxes: lv.boxes }, { maxNodes: 100000 });
+  await publishEntry({
+    playerId: mine,
+    name: 'BrowserCheck',
+    levelIndex: 0,
+    timeMs: 7777,
+    pushes: sol.pushes,
+    moves: sol.dirs.length,
+    movesString: sol.dirs.map((d) => 'URDL'[d]).join(''),
+    ts: Date.now(),
+  });
+  const after = await boardEntries(0);
+  check('a solve written from the page reads back', after.valid.some((e) => e.playerId === mine), `${after.valid.length} entries`);
+} catch (err) {
+  check('the live store round trip ran', false, String(err && err.message ? err.message : err));
+}
+
+paint();
+</script>
+</body>
+</html>

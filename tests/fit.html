@@ -16,7 +16,7 @@ const out = document.getElementById('out');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function walk(frame, label) {
-  frame.src = '../index.html?lang=ar&level=1';
+  frame.src = '../index.html?lang=ar&level=1&nopublish=1';
   let app = null;
   for (let i = 0; i < 120 && !app; i++) {
     await sleep(100);

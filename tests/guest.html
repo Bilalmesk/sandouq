@@ -16,7 +16,7 @@ const lines = [];
 const pass = (name, ok, detail = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  ' + detail : ''}`);
 
 async function boot(tag) {
-  frame.src = `../index.html?lang=en&level=1&t=${tag}`;
+  frame.src = `../index.html?lang=en&level=1&nopublish=1&t=${tag}`;
   let app = null;
   for (let i = 0; i < 100 && !app; i++) {
     await sleep(100);
