@@ -863,7 +863,7 @@ function renderScores() {
   // Everyone: the GitHub board, once it can be reached.
   parts.push(`<p class="section-title">${t(lang, 'globalBoard')}</p>`);
   parts.push(
-    `<div class="field"><button class="btn ${scoreState.sort === 'time' ? 'primary' : 'ghost'}" data-sort="time">${t(lang, 'time')} <span class="mp">(${t(lang, 'reported')})</span></button><button class="btn ${scoreState.sort === 'pushes' ? 'primary' : 'ghost'}" data-sort="pushes">${t(lang, 'pushes')} <span class="mp">(${t(lang, 'verified')})</span></button></div>`
+    `<div class="field"><button class="btn ${scoreState.sort === 'time' ? 'primary' : 'ghost'}" data-sort="time">${t(lang, 'time')} <span class="mp">(${t(lang, 'reported')})</span></button><button class="btn ${scoreState.sort === 'moves' ? 'primary' : 'ghost'}" data-sort="moves">${t(lang, 'moves')} <span class="mp">(${t(lang, 'verified')})</span></button><button class="btn ${scoreState.sort === 'pushes' ? 'primary' : 'ghost'}" data-sort="pushes">${t(lang, 'pushes')} <span class="mp">(${t(lang, 'verified')})</span></button></div>`
   );
   if (scoreState.status === 'loading') {
     parts.push(`<p class="empty">${t(lang, 'loading')}</p>`);

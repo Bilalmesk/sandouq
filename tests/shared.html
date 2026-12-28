@@ -44,6 +44,16 @@ check('levels map to their document', shardOf(0) === 0 && shardOf(24) === 0 && s
   check('pushes come from the replay, not the entry', valid[0].pushes === sol.pushes, `${valid[0].pushes}p`);
   const board = rankBoard(valid, 0, 'p_good', 'time');
   check('the player finds themselves on the board', board.mine && board.rank === 1 && board.total === 1);
+  // Three orderings, labelled in the player's terms: time, moves, pushes.
+  const three = [
+    { level: 1, playerId: 'p_a', login: 'A', timeMs: 9000, movesCount: 20, pushes: 9, ts: 1 },
+    { level: 1, playerId: 'p_b', login: 'B', timeMs: 5000, movesCount: 40, pushes: 12, ts: 2 },
+    { level: 1, playerId: 'p_c', login: 'C', timeMs: 7000, movesCount: 10, pushes: 14, ts: 3 },
+  ];
+  check('by time the fastest is first', rankBoard(three, 0, 'p_a', 'time').ranked[0].login === 'B');
+  check('by moves the shortest route is first', rankBoard(three, 0, 'p_a', 'moves').ranked[0].login === 'C');
+  check('by pushes the fewest pushes is first', rankBoard(three, 0, 'p_a', 'pushes').ranked[0].login === 'A');
+  check('the ranking still knows which row is mine', rankBoard(three, 0, 'p_c', 'moves').rank === 1);
 }
 
 // --- the live store -------------------------------------------------------

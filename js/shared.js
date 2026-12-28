@@ -134,9 +134,11 @@ export function verifyRows(rows, levelIndex) {
 /** Rank one level's entries for the board. */
 export function rankBoard(entries, levelIndex, playerId, sort = 'time') {
   const all = (entries || []).filter((e) => e.level === levelIndex + 1);
-  const ranked = all
-    .slice()
-    .sort((a, b) => (sort === 'time' ? a.timeMs - b.timeMs || a.ts - b.ts : a.pushes - b.pushes || a.timeMs - b.timeMs));
+  const ranked = all.slice().sort((a, b) => {
+    if (sort === 'moves') return a.movesCount - b.movesCount || a.timeMs - b.timeMs;
+    if (sort === 'pushes') return a.pushes - b.pushes || a.timeMs - b.timeMs;
+    return a.timeMs - b.timeMs || a.ts - b.ts;
+  });
   const first = all.slice().sort((a, b) => a.ts - b.ts)[0] || null;
   const mine = playerId ? all.find((e) => e.playerId === playerId) || null : null;
   const rank = mine ? ranked.findIndex((e) => e.playerId === playerId) + 1 : 0;
