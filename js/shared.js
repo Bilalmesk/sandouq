@@ -224,23 +224,26 @@ async function readSnapshot() {
 export async function boardEntries(levelIndex) {
   const shard = shardOf(levelIndex);
   let doc = null;
-  let ok = false;
   try {
     const found = await docFor(shard);
     doc = found && found.doc;
-    ok = Boolean(doc);
   } catch {
     doc = null;
   }
-  if (!doc) {
-    const seed = await readSnapshot();
-    if (seed && seed.levels) {
-      doc = { levels: seed.levels };
-      ok = true; // the saved copy is old, but it is a real reading
-    }
+  if (doc) {
+    const rows = doc.levels ? doc.levels[levelIndex] : null;
+    return { ...verifyRows(rows, levelIndex), ok: true, source: 'live', takenAt: 0 };
   }
-  const rows = doc && doc.levels ? doc.levels[levelIndex] : null;
-  return { ...verifyRows(rows, levelIndex), ok };
+  // The live board could not be read. A saved copy is not the live board: it is
+  // shown as what it is, with the date it was taken, or not at all.
+  const seed = await readSnapshot();
+  if (seed && seed.levels && seed.levels[levelIndex] && seed.levels[levelIndex].length) {
+    const rows = seed.levels[levelIndex];
+    return { ...verifyRows(rows, levelIndex), ok: false, source: 'snapshot', takenAt: Number(seed.takenAt) || 0 };
+  }
+  // A saved copy with nothing for this level is not worth showing as a copy: it
+  // would read as "nobody has played" with a footnote. Say the board is down.
+  return { valid: [], rejected: 0, ok: false, source: 'none', takenAt: 0 };
 }
 
 /**

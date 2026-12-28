@@ -328,7 +328,7 @@ function syncPieces() {
 // Display order for the picker: the graded ramp first, the author's collection
 // last. Data order never changes, so absolute ids and every stored record stay
 // exactly where they are.
-const PACK_ORDER = ['warmup', 'going', 'thinking', 'sharper', 'tricky', 'deep', 'steep', 'summit'];
+const PACK_ORDER = ['warmup', 'going', 'thinking', 'sharper', 'tricky', 'deep', 'steep', 'summit', 'knots'];
 
 function orderedCollections() {
   const rank = (id) => {
@@ -823,6 +823,7 @@ function renderAbout() {
     <ul class="about-list">
       <li>${t(lang, 'creditsMicroban')}</li>
       <li>${t(lang, 'creditsGenerated')}</li>
+      <li>${t(lang, 'creditsBoxoban')}</li>
     </ul>
     <p class="note">${t(lang, 'scoresNote')}</p><p class="note">${t(lang, 'guestNote')}</p>`;
 }
@@ -866,6 +867,21 @@ function renderScores() {
   );
   if (scoreState.status === 'loading') {
     parts.push(`<p class="empty">${t(lang, 'loading')}</p>`);
+  } else if (scoreState.status === 'saved') {
+    parts.push(
+      `<p class="empty">${t(lang, 'savedCopy', { date: scoreState.takenAt ? new Date(scoreState.takenAt).toLocaleDateString(lang === 'ar' ? 'ar' : undefined) : t(lang, 'unknownDate') })}</p>`
+    );
+    const saved = shared.rankBoard(scoreState.entries, levelIndex, store.playerId, scoreState.sort);
+    if (saved.ranked.length) {
+      parts.push('<div class="board-list">');
+      saved.fastest.forEach((entry, i) => {
+        parts.push(
+          `<div class="board-row"><span class="pos">${i + 1}</span><span class="who">${escapeHtml(entry.login)}</span><span class="tm">${lb.formatClock(entry.timeMs)}</span><span class="mp">${entry.pushes}p · ${entry.movesCount}m</span></div>`
+        );
+      });
+      parts.push('</div>');
+    }
+    parts.push(`<p class="note">${t(lang, 'sharedNote')}</p>`);
   } else if (scoreState.status === 'error' || scoreState.status === 'unreachable') {
     parts.push(`<p class="empty">${t(lang, 'scoresError')}</p><p class="note">${escapeHtml(scoreState.error || t(lang, 'scoresOffline'))}</p>`);
   } else {
@@ -928,9 +944,16 @@ async function loadScores() {
   scoreState.status = 'loading';
   renderScores();
   try {
-    // boardEntries answers { valid, rejected, ok }: `valid` is what the panel shows.
-    const { valid: entries, rejected, ok } = await shared.boardEntries(levelIndex);
-    scoreState = { ...scoreState, status: ok ? 'ready' : 'unreachable', entries, rejected: rejected || 0 };
+    // boardEntries answers { valid, rejected, ok, source }: `valid` is what the
+    // panel shows, and `source` says whether it is the live board or a saved copy.
+    const { valid: entries, rejected, ok, source, takenAt } = await shared.boardEntries(levelIndex);
+    scoreState = {
+      ...scoreState,
+      status: ok ? 'ready' : source === 'snapshot' ? 'saved' : 'unreachable',
+      entries,
+      rejected: rejected || 0,
+      takenAt,
+    };
   } catch (err) {
     scoreState = { ...scoreState, status: 'error', error: String(err.message || err) };
   }

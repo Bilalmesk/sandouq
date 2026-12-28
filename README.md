@@ -3,7 +3,7 @@
 A box-pushing puzzle game for the browser. Push every crate onto its mark. You
 can push a box, never pull one, and a box against a corner is stuck for good.
 
-- **328 levels**, each one solved by a solver before it shipped, ordered by how
+- **405 levels**, each one solved by a solver before it shipped, ordered by how
   many pushes the solver needs.
 - **English and Arabic**, with a real right-to-left layout rather than a
   translated skin.
@@ -39,7 +39,7 @@ the pad under it.
 
 ## Levels
 
-345 levels, in eight packs that climb:
+405 levels, in nine packs that climb:
 
 | Pack | Levels | Par (fewest pushes) |
 | --- | --- | --- |
@@ -51,6 +51,7 @@ the pad under it.
 | Deep Cuts | 35 | 18-22 |
 | Steep | 35 | 25-29 |
 | Summit | 25 | 30-36 |
+| Knots | 60 | 12-24 |
 
 Difficulty rises with the level number and never goes backwards: the first four
 levels are a single push, and the median par steps up in every pack - 2, 4, 7,
@@ -58,16 +59,37 @@ levels are a single push, and the median par steps up in every pack - 2, 4, 7,
 smooth rather than a flat run followed by a jump. The picker prints each pack's
 par band next to its progress, so the ramp is visible before you start.
 
-**Every level is original.** They are built by `tools/gen.js`: start from a
+The first eight packs are generated here. **Knots** is not: it is 60 levels from
+the Boxoban dataset (DeepMind, Apache 2.0 - see `LICENSES/boxoban.txt`), picked
+because they are hard rather than long and re-solved here so par is ours.
+
+Difficulty is measured, not assumed. A level *needs a detour* when the solver,
+restricted so a box may only ever move closer to a goal, cannot solve it: the
+player has to take a box away from its mark and bring it back, which is the
+ordering problem that makes a room hard. Push count cannot see this - a 36-push
+room can be a long walk and a 12-push room can be a needle. The share of levels
+needing a detour rises with the packs (Warm Up about 10%, Summit 92%), and Knots
+is 100% by construction: a level that can be solved without ever moving a box
+away is not admitted to it.
+
+**Every generated level is original.** They are built by `tools/gen.js`: start from a
 solved position, pull the boxes off their marks, and the reverse of that walk is
 a guaranteed solution. Each candidate is then run through the push-optimal solver
 in `js/solver.js`; only levels whose optimal push count lands in the pack's band
 are kept, and that count becomes the level's par. Nothing ships unless the solver
 solved it.
 
-Provenance, stated plainly because it changed: the first version shipped David W.
-Skinner's Microban collection (138 levels), which is freely redistributable with
-credit. It has been removed. Microban is the same collection the game this one
+Provenance, stated plainly because it changed twice: the first version shipped
+David W. Skinner's Microban collection (138 levels), which is freely
+redistributable with credit. It has been removed, because it is the collection
+the game this one was pointed at uses and the ask was for levels of our own.
+
+The hand-made sets that would have been the obvious upgrade - Thinking Rabbit's
+original 1982 levels, Yoshio Murase's hand-made and generated collections - are
+copyrighted, with no grant to redistribute them, so none of them is used. The one
+hard collection whose licence does permit shipping it is Boxoban, which is
+generated rather than hand-made; that is why Knots is a dataset and not a
+famous set. Microban is the same collection the game this one
 was pointed at uses, and the ask was for levels of our own rather than a copy of
 theirs, so the pack is gone and nothing third-party ships. The generator, not a
 level library, is now the only source.

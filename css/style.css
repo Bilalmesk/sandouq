@@ -96,7 +96,7 @@ html[dir="rtl"] body { letter-spacing: 0; }
 .btn.lang { font-family: var(--font-ar); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover { filter: brightness(1.06); }
-.btn.tiny { padding: 5px 9px; font-size: 12px; border-radius: 9px; }
+.btn.tiny { padding: 5px 9px; font-size: 13px; border-radius: 9px; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
 
 .stage { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 4px 12px 8px; }
@@ -221,12 +221,12 @@ html[dir="rtl"] body { letter-spacing: 0; }
 .board-list { display: flex; flex-direction: column; gap: 6px; }
 .board-row { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 10px; background: var(--tile); border: 1px solid var(--line); font-size: 14px; }
 .board-row.you { border-color: var(--accent); }
-.board-row .pos { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 12px; }
+.board-row .pos { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 13px; }
 .board-row .who { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-row .tm { font-variant-numeric: tabular-nums; font-weight: 700; }
-.board-row .mp { font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-.section-title { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); margin: 18px 0 8px; }
-.note { font-size: 12px; color: var(--ink-soft); line-height: 1.5; margin: 6px 0 0; }
+.board-row .mp { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.section-title { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); margin: 18px 0 8px; }
+.note { font-size: 13px; color: var(--ink-soft); line-height: 1.5; margin: 6px 0 0; }
 .standing { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; }
 .standing .big { font-size: 20px; font-weight: 750; }
 .empty { color: var(--ink-soft); font-size: 14px; padding: 14px 0; }
