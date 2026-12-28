@@ -29,9 +29,9 @@ stylesheet, a handful of ES modules and a generated level file.
 Open `index.html` through any static server (`python3 -m http.server`), because
 ES modules do not load from `file://`.
 
-A new player lands in First Steps, the generated pack graded from par 3 upward,
-rather than in Microban, whose levels are ordered by idea rather than difficulty.
-Microban is still there as the author's collection.
+A new player lands in Warm Up, the first of seven packs that climb from a single
+push to a twenty-nine push level. Every level in the game is generated here;
+there is no third-party collection in it.
 
 Arrow keys or WASD move, `Z` undoes, `R` restarts, `N` goes to the next level,
 `H` asks for a hint, `Esc` closes a panel. On a phone, swipe on the board or use
@@ -39,21 +39,23 @@ the pad under it.
 
 ## Levels
 
-205 levels, in six packs that climb:
+305 levels, in seven packs that climb:
 
 | Pack | Levels | Par (fewest pushes) |
 | --- | --- | --- |
 | Warm Up | 30 | 1-3 |
-| Getting Going | 40 | 4-6 |
-| Thinking | 40 | 7-9 |
-| Sharper | 40 | 10-13 |
-| Tricky Turns | 40 | 14-17 |
-| Deep Cuts | 15 | 18-22 |
+| Getting Going | 55 | 4-6 |
+| Thinking | 55 | 7-9 |
+| Sharper | 55 | 10-13 |
+| Tricky Turns | 55 | 14-17 |
+| Deep Cuts | 30 | 18-22 |
+| Steep | 25 | 25-29 |
 
 Difficulty rises with the level number and never goes backwards: the first four
-levels are a single push, the next pack adds a box, and the bands step up every
-forty levels. Within a pack the levels are sorted by par, so the climb is smooth
-rather than a flat run followed by a jump.
+levels are a single push, and the median par steps up in every pack - 2, 4, 7,
+11, 14, 19, 27. Within a pack the levels are sorted by par, so the climb is
+smooth rather than a flat run followed by a jump. The picker prints each pack's
+par band next to its progress, so the ramp is visible before you start.
 
 **Every level is original.** They are built by `tools/gen.js`: start from a
 solved position, pull the boxes off their marks, and the reverse of that walk is
@@ -69,10 +71,17 @@ was pointed at uses, and the ask was for levels of our own rather than a copy of
 theirs, so the pack is gone and nothing third-party ships. The generator, not a
 level library, is now the only source.
 
-Mastery (par 23+) is not shipped: the generator could not land a level in that
-band inside a run. The hardest shipped level is par 22. Reaching higher needs the
-same thing that took Deep Cuts from zero to fifteen - a room shape that forces
-long routing - rather than more search time.
+The solver in `js/solver.js` searches with a lower bound on the pushes a position
+still needs, so the first solution it reaches is still push-optimal and long
+levels are provable. Before that it walked states breadth-first, which needed
+every shorter solution first and stopped the generator at par 22; the same solver
+reproduces all 205 pars of the previous set in 0.4 seconds.
+
+The hardest shipped level is par 29. Nothing landed at par 23, 24 or 30 and
+above, so the ladder has a three-push step at the seam between Deep Cuts and
+Steep rather than a continuous run. Longer levels are a matter of room shape -
+three-wide rooms on a lattice, where a box can be turned inside a room instead of
+being stuck in a one-cell corridor - not of more search time.
 
 ## Checks## Checks
 
@@ -85,12 +94,12 @@ The browser check page is `tests/units.html`; it exercises the engine rules,
 parses every level, and re-solves a sample. `tests/render.html` walks every shipped level and asserts the player is drawn,
 once, on its start cell and not covered by anything - all levels, not a sample.
 `tests/next-level.html` presses the real Next button to catch the same class of
-bug on navigation. `tests/play.html?levels=289,320,328`
+bug on navigation. `tests/play.html?levels=1,90,305`
 plays real levels through the real interface and checks the win card, the
 counters and the star rating, which is the check that catches an interface bug a
 solver can never see. `tools/gen.js` rebuilds
-`js/levels.js` from `tools/microban.txt` plus generated packs (it caches each
-pack under `tools/.cache/`, so a rerun continues rather than restarting).
+`js/levels.js` from the generated packs (it caches each pack under
+`tools/.cache/`, so a rerun continues rather than restarting).
 
 ## Leaderboard
 

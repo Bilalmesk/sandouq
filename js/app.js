@@ -1075,6 +1075,7 @@ window.addEventListener('hashchange', route);
 // Test hook: used by tests/browser.html to drive the real UI headlessly.
 window.__sandouq = {
   LEVELS,
+  getBoard: () => ({ cell: boardCell, pad: boardPad, viewBox: { ...viewBox } }),
   loadLevel,
   attemptMove,
   undoMove,

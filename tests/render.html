@@ -57,14 +57,17 @@ if (!app) {
       if (!el.isConnected) reasons.push('not in the document');
       // does its centre sit on the start cell?
       const boardRect = doc.getElementById('board').getBoundingClientRect();
+      // The board is cropped to the cells it actually draws and its padding
+      // shrinks on big levels, so take the geometry from the renderer itself
+      // instead of assuming a full-size board with a fixed margin.
+      const geo = app.getBoard();
       const w = lv.w;
-      const total = parseFloat(doc.getElementById('board').style.width) || 0;
-      const cell = total ? (total - 20) / w : 0;
+      const cell = geo.cell;
       if (cell > 0) {
         const px = lv.player % w;
         const py = (lv.player - px) / w;
-        const wantX = boardRect.left + 10 + px * cell + cell / 2;
-        const wantY = boardRect.top + 10 + py * cell + cell / 2;
+        const wantX = boardRect.left + geo.pad + (px - geo.viewBox.x0) * cell + cell / 2;
+        const wantY = boardRect.top + geo.pad + (py - geo.viewBox.y0) * cell + cell / 2;
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
         if (Math.abs(cx - wantX) > 2 || Math.abs(cy - wantY) > 2) {
