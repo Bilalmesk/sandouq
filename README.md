@@ -39,7 +39,7 @@ the pad under it.
 
 ## Levels
 
-305 levels, in seven packs that climb:
+326 levels, in eight packs that climb:
 
 | Pack | Levels | Par (fewest pushes) |
 | --- | --- | --- |
@@ -48,12 +48,13 @@ the pad under it.
 | Thinking | 55 | 7-9 |
 | Sharper | 55 | 10-13 |
 | Tricky Turns | 55 | 14-17 |
-| Deep Cuts | 30 | 18-22 |
-| Steep | 25 | 25-29 |
+| Deep Cuts | 35 | 18-22 |
+| Steep | 35 | 25-29 |
+| Summit | 6 | 31-36 |
 
 Difficulty rises with the level number and never goes backwards: the first four
 levels are a single push, and the median par steps up in every pack - 2, 4, 7,
-11, 14, 19, 27. Within a pack the levels are sorted by par, so the climb is
+11, 14, 19, 26, 33. Within a pack the levels are sorted by par, so the climb is
 smooth rather than a flat run followed by a jump. The picker prints each pack's
 par band next to its progress, so the ramp is visible before you start.
 
@@ -77,11 +78,13 @@ levels are provable. Before that it walked states breadth-first, which needed
 every shorter solution first and stopped the generator at par 22; the same solver
 reproduces all 205 pars of the previous set in 0.4 seconds.
 
-The hardest shipped level is par 29. Nothing landed at par 23, 24 or 30 and
-above, so the ladder has a three-push step at the seam between Deep Cuts and
-Steep rather than a continuous run. Longer levels are a matter of room shape -
-three-wide rooms on a lattice, where a box can be turned inside a room instead of
-being stuck in a one-cell corridor - not of more search time.
+The hardest shipped level is par 36. Nothing landed at par 23, 24, 30, 32, 34,
+35 or above 36, so the top of the ladder has steps rather than a continuous run:
+par is a property of the room the generator happened to draw, and a room that
+forces thirty-four pushes is rarer than one that forces thirty-one. Longer levels
+come from room shape - three-wide rooms on a lattice, where a box can be turned
+inside a room instead of being stuck in a one-cell corridor - and Summit took
+about one accepted level per two hundred rooms.
 
 ## Checks## Checks
 
@@ -92,7 +95,11 @@ node tools/verify.js --sample 40  # quick pass
 
 The browser check page is `tests/units.html`; it exercises the engine rules,
 parses every level, and re-solves a sample. `tests/render.html` walks every shipped level and asserts the player is drawn,
-once, on its start cell and not covered by anything - all levels, not a sample.
+once, on its start cell and not covered by anything - all levels, not a sample -
+and then opens twenty-four of them from a link (`index.html?level=N`) in a fresh
+frame and asserts the same thing, because the link is a second way into a level
+and a check that only drove the in-page route could not see a bug that lived on
+the other one. Breaking the link route on purpose makes twenty of those fail.
 `tests/next-level.html` presses the real Next button to catch the same class of
 bug on navigation. `tests/play.html?levels=1,90,305`
 plays real levels through the real interface and checks the win card, the

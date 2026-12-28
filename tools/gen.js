@@ -48,8 +48,9 @@ const TIERS = [
   { id: 'thinking', quota: 55, boxes: [3, 3], par: [7, 9], size: [[7, 5], [9, 7]], seed: 3333, nodes: 60000 },
   { id: 'sharper', quota: 55, boxes: [3, 4], par: [10, 13], size: [[8, 6], [10, 8]], seed: 4444, nodes: 80000 },
   { id: 'tricky', quota: 55, boxes: [4, 4], par: [14, 17], size: [[8, 6], [11, 8]], seed: 5555, nodes: 90000 },
-  { id: 'deep', quota: 30, room: 'lattice', boxes: [5, 5], par: [18, 24], size: [[11, 11], [13, 13]], seed: 6666, nodes: 150000 },
-  { id: 'steep', quota: 25, room: 'lat', rs: 3, boxes: [5, 6], par: [25, 32], size: [[13, 13], [17, 17]], seed: 7777, nodes: 250000, roomMs: 20000 },
+  { id: 'deep', quota: 35, room: 'lattice', boxes: [5, 5], par: [18, 24], size: [[11, 11], [14, 14]], seed: 6666, nodes: 150000 },
+  { id: 'steep', quota: 35, room: 'lat', rs: 3, boxes: [5, 6], par: [25, 32], size: [[13, 13], [17, 17]], seed: 7777, nodes: 250000, roomMs: 20000 },
+  { id: 'summit', quota: 6, room: 'lat', rs: 3, boxes: [6, 7], par: [30, 42], size: [[15, 15], [17, 17]], seed: 7778, nodes: 500000, roomMs: 25000 },
 ];
 
 const DEADLINE = Number(process.env.GEN_DEADLINE || 60) * 1000 + Date.now();
@@ -532,6 +533,7 @@ const COLLECTION_META = {
   tricky: { en: 'Tricky Turns', ar: 'منعطفات' },
   deep: { en: 'Deep Cuts', ar: 'أعماق' },
   steep: { en: 'Steep', ar: 'مُنحدر' },
+  summit: { en: 'Summit', ar: 'قمة' },
 };
 
 function writeLevelsFile(collections, levels) {
