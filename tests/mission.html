@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ daily mission check</title></head>
+<body>
+<pre id="out">checking…</pre>
+<iframe id="frame" style="width:900px;height:700px;border:0"></iframe>
+<script type="module">
+// The mission: one room a day, the same for everybody, from the date alone.
+// This walks a year of dates and checks the properties that make it a mission
+// rather than another level - deterministic, daily, from the hard pool, and not
+// repeating inside the pool's own length.
+const out = document.getElementById('out');
+const frame = document.getElementById('frame');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+const check = (name, ok, extra = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+const paint = () => { out.textContent = lines.join('\n'); window.__results = lines; };
+window.addEventListener('error', (e) => { out.textContent = 'ERROR ' + (e.error && e.error.stack ? e.error.stack : e.message); });
+
+const DAY = 86400000;
+
+try {
+  frame.src = '../index.html?lang=en&level=1&nopublish=1';
+  let app = null;
+  for (let i = 0; i < 120 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  check('the game boots', Boolean(app));
+
+  const start = Date.UTC(2026, 0, 1);
+  const year = [];
+  for (let d = 0; d < 365; d++) year.push(app.missionAt(start + d * DAY));
+
+  check('the same moment gives the same room', app.missionAt(start) === app.missionAt(start) && app.missionAt(start + 5 * DAY) === app.missionAt(start + 5 * DAY));
+  check('a different day gives a different room', app.missionAt(start) !== app.missionAt(start + DAY), `${app.missionAt(start)} then ${app.missionAt(start + DAY)}`);
+  check('it turns over at midnight UTC, not at some other hour', app.missionAt(Date.UTC(2026, 11, 28, 23, 59)) !== app.missionAt(Date.UTC(2026, 11, 29, 0, 1)));
+
+  // the shortest gap between two showings of the same room
+  const last = new Map();
+  let minGap = Infinity;
+  let repeats = 0;
+  year.forEach((level, d) => {
+    if (last.has(level)) {
+      const gap = d - last.get(level);
+      minGap = Math.min(minGap, gap);
+      repeats++;
+    }
+    last.set(level, d);
+  });
+  const poolSize = app.missionPool().length;
+  check('no room repeats inside the pool length', minGap >= poolSize, `shortest gap ${minGap} days over ${repeats} repeats, pool ${poolSize}`);
+  check('every day is a different room from the day before', year.every((l, i) => i === 0 || l !== year[i - 1]));
+
+  // the whole pool is used, and only the pool
+  const pool = new Set();
+  for (let i = 0; i < poolSize; i++) pool.add(year[i]);
+  check('one cycle covers the whole pool', pool.size === poolSize, `${pool.size} distinct rooms in the first ${poolSize} days`);
+  check('every room in the pool is a hard one', [...pool].every((i) => app.LEVELS[i].par >= 12 && app.LEVELS[i].par <= 36), `par ${Math.min(...[...pool].map((i) => app.LEVELS[i].par))}-${Math.max(...[...pool].map((i) => app.LEVELS[i].par))}`);
+
+  // the entry point says what it is
+  frame.contentWindow.location.hash = '#/levels';
+  await sleep(400);
+  const body = frame.contentWindow.document.getElementById('sheet-body').innerHTML;
+  check('the picker has a mission entry point', /Daily mission/.test(body));
+  check('the picker says when it turns over', /00:00 UTC/.test(body));
+
+  paint();
+} catch (err) {
+  check('the mission check ran', false, String(err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
+  paint();
+}
+</script>
+</body>
+</html>

@@ -390,7 +390,7 @@ function updateHud() {
   // The number a player reads is the position inside the pack; the absolute
   // index stays the key for records, links and anything posted.
   const { col, pos, count } = packPosition(levelIndex);
-  $('hud-collection').textContent = col.name[lang] || col.name.en;
+  $('hud-collection').textContent = isMission() ? t(lang, 'mission') : col.name[lang] || col.name.en;
   $('hud-number').textContent = t(lang, 'levelOf', { n: pos, total: count });
   $('stat-moves').textContent = String(state.moves);
   $('stat-pushes').textContent = String(state.pushes);
@@ -828,7 +828,7 @@ function renderLevels() {
   const parts = [`<p class="note">${t(lang, 'solvedCount', { done: solvedCount, total: LEVELS.length })}</p>`];
   const daily = dailyIndex();
   parts.push(
-    `<p class="section-title">${t(lang, 'daily')}</p><div class="field"><button class="btn primary" data-go="${daily}">${t(lang, 'daily')} · ${packLabel(daily)}</button></div>`
+    `<p class="section-title">${t(lang, 'mission')}</p><div class="field"><button class="btn primary" data-go="${daily}">${t(lang, 'mission')} · ${packLabel(daily)}</button></div><p class="note">${t(lang, 'missionToday')}</p>`
   );
   let acc = 0;
   for (const col of orderedCollections()) {
@@ -850,10 +850,11 @@ function renderLevels() {
     const lockNote = blocker
       ? `<p class="note">${t(lang, 'packLocked', { pack: blocker.name[lang] || blocker.name.en, done: packDone(blocker), total: blocker.count })}</p>`
       : '';
+    // Where the levels came from belongs under the pack name, before the grid:
+    // after sixty buttons it is a footnote nobody scrolls to.
+    const byNote = col.by ? `<p class="note">${col.by}</p>` : '';
     parts.push(
-      `<div class="collection-block"><div class="collection-head"><h3>${col.name[lang] || col.name.en}</h3><span>${t(lang, 'collectionProgress', { done, total: col.count })} · par ${parBand(col)}</span></div>${lockNote}<div class="level-grid">${cells.join('')}</div>${
-        col.by ? `<p class="note">${col.by}</p>` : ''
-      }</div>`
+      `<div class="collection-block"><div class="collection-head"><h3>${col.name[lang] || col.name.en}</h3><span>${t(lang, 'collectionProgress', { done, total: col.count })} · par ${parBand(col)}</span></div>${byNote}${lockNote}<div class="level-grid">${cells.join('')}</div></div>`
     );
   }
   sheetBody.innerHTML = parts.join('');
@@ -1072,25 +1073,64 @@ function stopReplay() {
 }
 
 // ---------------------------------------------------------------- daily + routing
-let parOrder = null;
+// ---------------------------------------------------------------- the mission
+// One room a day, the same room for everybody, derived from the date alone so no
+// server is involved. The pool is the hard packs, and the order is one fixed
+// shuffle of it, so a room comes back exactly once every pool-length days: the
+// shortest gap between two showings is the whole pool, and every room in it
+// appears once per cycle. Turns over at 00:00 UTC.
+const MISSION_PACKS = ['summit', 'knots'];
+const MISSION_MS = 86400000;
+
+function missionPool() {
+  const out = [];
+  for (const id of MISSION_PACKS) {
+    const col = COLLECTIONS.find((c) => c.id === id && c.count > 0);
+    if (!col) continue;
+    const { start, count } = packRange(col);
+    for (let i = start; i < start + count; i++) out.push(i);
+  }
+  if (!out.length) {
+    const col = orderedCollections().slice(-1)[0];
+    const { start, count } = packRange(col);
+    for (let i = start; i < start + count; i++) out.push(i);
+  }
+  return out;
+}
+
+function missionSeed(n) {
+  return function () {
+    n = (n + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(n ^ (n >>> 15), 1 | n);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** One fixed order for the pool: no date arithmetic, so it cannot drift. */
+function missionOrder() {
+  const order = missionPool();
+  const rng = missionSeed(0x9e3779b9);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+/** The level for a moment in time: the UTC date, so it turns over at 00:00 UTC. */
+function missionAt(now) {
+  const order = missionOrder();
+  const day = Math.floor(now / MISSION_MS);
+  return order[((day % order.length) + order.length) % order.length];
+}
 
 function dailyIndex() {
-  // The daily used to come from the hardest pack, which is a wall for someone
-  // who has just arrived. It now aims at a par that grows with how many levels
-  // this player has solved, so the day's puzzle is reachable and still moves.
-  if (!parOrder) parOrder = LEVELS.map((_, i) => i).sort((a, b) => LEVELS[a].par - LEVELS[b].par);
-  const solved = Object.keys(store.best || {}).length;
-  const target = Math.min(22, 3 + Math.floor(solved / 3));
-  const pool = parOrder.filter((i) => LEVELS[i].par >= target && LEVELS[i].par <= target + 2 && packUnlocked(packPosition(i).col));
-  const list = pool.length ? pool : parOrder;
-  const d = new Date();
-  const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-  let h = 2166136261;
-  for (const ch of key) {
-    h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 16777619);
-  }
-  return list[Math.abs(h) % list.length];
+  return missionAt(Date.now());
+}
+
+function isMission() {
+  return levelIndex === dailyIndex();
 }
 
 function route() {
@@ -1151,6 +1191,8 @@ window.__sandouq = {
   isSolved: () => solvedThisRun,
   finishLevel,
   dailyIndex,
+  missionAt,
+  missionPool: () => missionPool(),
   localBoard: (sort) => localBoard(sort),
   getPlayerId: () => store.playerId,
   packUnlocked: (id) => packUnlocked(COLLECTIONS.find((c) => c.id === id)),
