@@ -82,8 +82,69 @@ if (!app) {
     }
     if (reasons.length) failures.push({ level: i + 1, pack: packOf(i), reasons: reasons.join('; ') });
   }
+  // Second pass: the same assertion through the other way in. A player can open
+  // a level from a link (index.html?level=N), which is a different code path
+  // from app.loadLevel(); the first version of this check only drove loadLevel,
+  // so it could not see a bug that lived on the link route.
+  const urlTargets = [];
+  {
+    let acc = 0;
+    for (const c of COLLECTIONS) {
+      if (!c.count) continue;
+      urlTargets.push(acc + 1, acc + Math.ceil(c.count / 2), acc + c.count);
+      acc += c.count;
+    }
+  }
+  for (const n of urlTargets) {
+    // A fresh iframe per link: reusing one would hand us the previous
+    // document's window for a moment, and the measurement would be of the
+    // level we just left.
+    const link = doc.createElement('iframe');
+    link.style.cssText = 'width:1000px;height:800px;border:0';
+    link.src = `../index.html?lang=en&level=${n}`;
+    document.body.appendChild(link);
+    let app2 = null;
+    for (let i = 0; i < 100 && !app2; i++) {
+      await sleep(100);
+      const win = link.contentWindow;
+      if (win && win.location.href.includes(`level=${n}`) && win.__sandouq) app2 = win.__sandouq;
+    }
+    if (!app2) {
+      failures.push({ level: n, pack: 'url', reasons: 'the page did not boot' });
+      link.remove();
+      continue;
+    }
+    const doc2 = link.contentDocument;
+    const kill2 = doc2.createElement('style');
+    kill2.textContent = '*{transition:none !important; animation:none !important;}';
+    doc2.head.appendChild(kill2);
+    await sleep(120);
+    const lv2 = parseLevel(LEVELS[n - 1].rows);
+    const el2 = doc2.querySelector('.piece.player');
+    const reasons = [];
+    if (!el2) {
+      reasons.push('no player element');
+    } else {
+      const rect = el2.getBoundingClientRect();
+      const boardRect = doc2.getElementById('board').getBoundingClientRect();
+      const geo = app2.getBoard();
+      const px = lv2.player % lv2.w;
+      const py = (lv2.player - px) / lv2.w;
+      const wantX = boardRect.left + geo.pad + (px - geo.viewBox.x0) * geo.cell + geo.cell / 2;
+      const wantY = boardRect.top + geo.pad + (py - geo.viewBox.y0) * geo.cell + geo.cell / 2;
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      if (Math.abs(cx - wantX) > 2 || Math.abs(cy - wantY) > 2) {
+        reasons.push(`off cell by ${Math.round(cx - wantX)},${Math.round(cy - wantY)}`);
+      }
+    }
+    if (reasons.length) failures.push({ level: n, pack: 'url', reasons: reasons.join('; ') });
+    link.remove();
+  }
+
   const lines = [];
   lines.push(`levels walked: ${LEVELS.length}`);
+  lines.push(`levels opened by link: ${urlTargets.length}`);
   lines.push(`failures: ${failures.length}`);
   const byPack = {};
   for (const f of failures) byPack[f.pack] = (byPack[f.pack] || 0) + 1;

@@ -184,7 +184,11 @@ function resetPieces() {
     playerEl.className = 'piece player';
     boardEl.appendChild(playerEl);
   }
+  // Place the pieces without animating them in: the transition is for moves,
+  // and on a fresh load it made every piece slide from the corner into place.
+  boardEl.classList.add('snap');
   layout();
+  requestAnimationFrame(() => requestAnimationFrame(() => boardEl.classList.remove('snap')));
 }
 
 function geometry() {

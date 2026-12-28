@@ -142,6 +142,10 @@ html[dir="rtl"] body { letter-spacing: 0; }
 .pv-dest[data-dir="1"]::after { transform: rotate(0deg); }
 .pv-dest[data-dir="2"]::after { transform: rotate(90deg); }
 .pv-dest[data-dir="3"]::after { transform: rotate(180deg); }
+/* Freshly placed pieces must not slide in from the board's top-left corner:
+   the first paint after a rebuild is a placement, not a move. */
+#board.snap .piece { transition: none !important; }
+
 .piece { position: absolute; left: 0; top: 0; will-change: transform; transition: transform .085s cubic-bezier(.3,.7,.4,1); }
 .piece.box {
   border-radius: 7px;
