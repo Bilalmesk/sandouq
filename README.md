@@ -39,7 +39,7 @@ the pad under it.
 
 ## Levels
 
-326 levels, in eight packs that climb:
+345 levels, in eight packs that climb:
 
 | Pack | Levels | Par (fewest pushes) |
 | --- | --- | --- |
@@ -50,11 +50,11 @@ the pad under it.
 | Tricky Turns | 55 | 14-17 |
 | Deep Cuts | 35 | 18-22 |
 | Steep | 35 | 25-29 |
-| Summit | 6 | 31-36 |
+| Summit | 25 | 30-36 |
 
 Difficulty rises with the level number and never goes backwards: the first four
 levels are a single push, and the median par steps up in every pack - 2, 4, 7,
-11, 14, 19, 26, 33. Within a pack the levels are sorted by par, so the climb is
+11, 14, 19, 26, 32. Within a pack the levels are sorted by par, so the climb is
 smooth rather than a flat run followed by a jump. The picker prints each pack's
 par band next to its progress, so the ramp is visible before you start.
 
@@ -78,13 +78,14 @@ levels are provable. Before that it walked states breadth-first, which needed
 every shorter solution first and stopped the generator at par 22; the same solver
 reproduces all 205 pars of the previous set in 0.4 seconds.
 
-The hardest shipped level is par 36. Nothing landed at par 23, 24, 30, 32, 34,
-35 or above 36, so the top of the ladder has steps rather than a continuous run:
-par is a property of the room the generator happened to draw, and a room that
-forces thirty-four pushes is rarer than one that forces thirty-one. Longer levels
-come from room shape - three-wide rooms on a lattice, where a box can be turned
-inside a room instead of being stuck in a one-cell corridor - and Summit took
-about one accepted level per two hundred rooms.
+The hardest shipped level is par 36. Nothing landed at par 23, 24 or 35, so the
+ladder has two steps rather than a continuous run; par is a property of the room
+the generator happened to draw, and a room that forces thirty-five pushes is
+rarer than one that forces thirty-four. Longer levels come from room shape -
+three-wide rooms on a lattice, where a box can be turned inside a room instead of
+being stuck in a one-cell corridor. Summit took about one accepted level per
+fifty rooms once the search had warmed up, and every one of them is proved
+push-optimal before it is written.
 
 ## Checks## Checks
 
