@@ -3,7 +3,7 @@
 A box-pushing puzzle game for the browser. Push every crate onto its mark. You
 can push a box, never pull one, and a box against a corner is stuck for good.
 
-- **405 levels**, each one solved by a solver before it shipped, ordered by how
+- **540 levels**, each one solved by a solver before it shipped, ordered by how
   many pushes the solver needs.
 - **English and Arabic**, with a real right-to-left layout rather than a
   translated skin.
@@ -39,7 +39,7 @@ the pad under it.
 
 ## Levels
 
-405 levels, in nine packs that climb:
+540 levels, in twelve packs that climb:
 
 | Pack | Levels | Par (fewest pushes) |
 | --- | --- | --- |
@@ -52,6 +52,9 @@ the pad under it.
 | Steep | 35 | 25-29 |
 | Summit | 25 | 30-36 |
 | Knots | 60 | 12-24 |
+| Iron | 45 | 15-19 |
+| Undertow | 45 | 20-24 |
+| Bedrock | 45 | 25-30 |
 
 Difficulty rises with the level number and never goes backwards: the first four
 levels are a single push, and the median par steps up in every pack - 2, 4, 7,
@@ -59,9 +62,13 @@ levels are a single push, and the median par steps up in every pack - 2, 4, 7,
 smooth rather than a flat run followed by a jump. The picker prints each pack's
 par band next to its progress, so the ramp is visible before you start.
 
-The first eight packs are generated here. **Knots** is not: it is 60 levels from
-the Boxoban dataset (DeepMind, Apache 2.0 - see `LICENSES/boxoban.txt`), picked
-because they are hard rather than long and re-solved here so par is ours.
+The first eight packs are generated here. The last four - **Knots**, **Iron**,
+**Undertow**, **Bedrock** - are 195 levels from the Boxoban dataset (DeepMind,
+Apache 2.0 - see `LICENSES/boxoban.txt`), picked because they are hard rather
+than long and re-solved here so par is ours. Every one of them is 10x10, which
+keeps the cells at 32px on a 360 phone, and `node tools/verify-hard.js` re-proves
+the whole set: par from our solver, and no level solvable when a box may only
+move closer to a goal.
 
 Difficulty is measured, not assumed. A level *needs a detour* when the solver,
 restricted so a box may only ever move closer to a goal, cannot solve it: the

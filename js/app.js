@@ -328,7 +328,7 @@ function syncPieces() {
 // Display order for the picker: the graded ramp first, the author's collection
 // last. Data order never changes, so absolute ids and every stored record stay
 // exactly where they are.
-const PACK_ORDER = ['warmup', 'going', 'thinking', 'sharper', 'tricky', 'deep', 'steep', 'summit', 'knots'];
+const PACK_ORDER = ['warmup', 'going', 'thinking', 'sharper', 'tricky', 'deep', 'steep', 'summit', 'knots', 'iron', 'undertow', 'bedrock'];
 
 function orderedCollections() {
   const rank = (id) => {
