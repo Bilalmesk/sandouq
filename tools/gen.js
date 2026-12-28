@@ -44,12 +44,12 @@ function mulberry32(seed) {
 
 const TIERS = [
   { id: 'warmup', quota: 30, capMin: 4, boxes: [1, 2], par: [1, 3], size: [[5, 4], [7, 5]], seed: 1111, nodes: 30000 },
-  { id: 'going', quota: 40, boxes: [2, 3], par: [4, 6], size: [[6, 5], [8, 6]], seed: 2222, nodes: 40000 },
-  { id: 'thinking', quota: 40, boxes: [3, 3], par: [7, 9], size: [[7, 5], [9, 7]], seed: 3333, nodes: 60000 },
-  { id: 'sharper', quota: 40, boxes: [3, 4], par: [10, 13], size: [[8, 6], [10, 8]], seed: 4444, nodes: 80000 },
-  { id: 'tricky', quota: 40, boxes: [4, 4], par: [14, 17], size: [[8, 6], [11, 8]], seed: 5555, nodes: 90000 },
-  { id: 'deep', quota: 15, room: 'lattice', boxes: [5, 5], par: [18, 24], size: [[11, 11], [13, 13]], seed: 6666, nodes: 110000 },
-  { id: 'steep', quota: 8, room: 'lattice', boxes: [6, 6], par: [25, 32], size: [[13, 13], [15, 15]], seed: 7777, nodes: 140000 },
+  { id: 'going', quota: 55, boxes: [2, 3], par: [4, 6], size: [[6, 5], [8, 6]], seed: 2222, nodes: 40000 },
+  { id: 'thinking', quota: 55, boxes: [3, 3], par: [7, 9], size: [[7, 5], [9, 7]], seed: 3333, nodes: 60000 },
+  { id: 'sharper', quota: 55, boxes: [3, 4], par: [10, 13], size: [[8, 6], [10, 8]], seed: 4444, nodes: 80000 },
+  { id: 'tricky', quota: 55, boxes: [4, 4], par: [14, 17], size: [[8, 6], [11, 8]], seed: 5555, nodes: 90000 },
+  { id: 'deep', quota: 30, room: 'lattice', boxes: [5, 5], par: [18, 24], size: [[11, 11], [13, 13]], seed: 6666, nodes: 150000 },
+  { id: 'steep', quota: 25, room: 'lat', rs: 3, boxes: [5, 6], par: [25, 32], size: [[13, 13], [17, 17]], seed: 7777, nodes: 250000, roomMs: 20000 },
 ];
 
 const DEADLINE = Number(process.env.GEN_DEADLINE || 60) * 1000 + Date.now();
@@ -126,23 +126,25 @@ function makeMazeRoom(rng, w, h) {
   return g;
 }
 
-/** Rooms two cells wide joined by two-wide doorways. One-cell corridors make
-    almost every cell statically dead for a box, so this keeps the routing long
-    while leaving boxes room to turn. */
-function makeLatticeRoom(rng, w, h) {
+/** Rooms `rs` cells wide joined by doorways of the same width, laid out on a
+    lattice. Two-wide rooms leave a box only one lane; three-wide rooms give it
+    room to turn inside a room, so a box can be routed across many rooms without
+    the room itself becoming a dead end. */
+function makeLatticeRoomN(rng, w, h, rs = 2) {
   const g = [];
   for (let y = 0; y < h; y++) {
     const row = [];
     for (let x = 0; x < w; x++) row.push('#');
     g.push(row);
   }
-  const nx = Math.floor((w - 1) / 3);
-  const ny = Math.floor((h - 1) / 3);
+  const stride = rs + 1;
+  const nx = Math.floor((w - 1) / stride);
+  const ny = Math.floor((h - 1) / stride);
   if (nx < 2 || ny < 2) return g;
-  const roomX = (i) => 1 + i * 3;
-  const roomY = (j) => 1 + j * 3;
+  const roomX = (i) => 1 + i * stride;
+  const roomY = (j) => 1 + j * stride;
   const carveRoom = (i, j) => {
-    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) g[roomY(j) + dy][roomX(i) + dx] = ' ';
+    for (let dy = 0; dy < rs; dy++) for (let dx = 0; dx < rs; dx++) g[roomY(j) + dy][roomX(i) + dx] = ' ';
   };
   const seen = new Set(['0,0']);
   const stack = [[0, 0]];
@@ -162,13 +164,22 @@ function makeLatticeRoom(rng, w, h) {
       continue;
     }
     const [ni, nj, di, dj] = opts[Math.floor(rng() * opts.length)];
-    if (di === 1) for (let dy = 0; dy < 2; dy++) g[roomY(j) + dy][roomX(i) + 2] = ' ';
-    else if (di === -1) for (let dy = 0; dy < 2; dy++) g[roomY(j) + dy][roomX(ni) + 2] = ' ';
-    else if (dj === 1) for (let dx = 0; dx < 2; dx++) g[roomY(j) + 2][roomX(i) + dx] = ' ';
-    else for (let dx = 0; dx < 2; dx++) g[roomY(nj) + 2][roomX(i) + dx] = ' ';
+    // doorway: the whole stride-wide gap between the two rooms
+    if (di === 1) for (let dy = 0; dy < rs; dy++) for (let dx = 0; dx < stride - rs + rs; dx++) { const x = roomX(i) + dx; if (x < roomX(ni)) g[roomY(j) + dy][x] = ' '; }
+    else if (di === -1) for (let dy = 0; dy < rs; dy++) for (let dx = 0; dx < stride - rs + rs; dx++) { const x = roomX(ni) + dx; if (x < roomX(i)) g[roomY(j) + dy][x] = ' '; }
+    else if (dj === 1) for (let dy = 0; dy < stride - rs + rs; dy++) for (let dx = 0; dx < rs; dx++) { const y = roomY(j) + dy; if (y < roomY(nj)) g[y][roomX(i) + dx] = ' '; }
+    else for (let dy = 0; dy < stride - rs + rs; dy++) for (let dx = 0; dx < rs; dx++) { const y = roomY(nj) + dy; if (y < roomY(j)) g[y][roomX(i) + dx] = ' '; }
     carveRoom(ni, nj);
     seen.add(ni + ',' + nj);
     stack.push([ni, nj]);
+  }
+  // a few extra doorways so the lattice has loops, not one long corridor
+  const loops = Math.floor(rng() * 3);
+  for (let i = 0; i < loops; i++) {
+    const ri = Math.floor(rng() * Math.max(1, nx - 1));
+    const rj = Math.floor(rng() * Math.max(1, ny - 1));
+    if (rng() < 0.5) for (let dy = 0; dy < rs; dy++) g[roomY(rj) + dy][roomX(ri) + rs] = ' ';
+    else for (let dx = 0; dx < rs; dx++) g[roomY(rj) + rs][roomX(ri) + dx] = ' ';
   }
   return g;
 }
@@ -416,7 +427,7 @@ function generatedTier(tier, seen) {
     rooms++;
     const w = randInt(rng, tier.size[0][0], tier.size[1][0]);
     const h = randInt(rng, tier.size[0][1], tier.size[1][1]);
-    const g = tier.room === 'maze' ? makeMazeRoom(rng, w, h) : tier.room === 'lattice' ? makeLatticeRoom(rng, w, h) : makeRoom(rng, w, h);
+    const g = tier.room === 'maze' ? makeMazeRoom(rng, w, h) : tier.room === 'lattice' ? makeLatticeRoomN(rng, w, h, 2) : tier.room === 'lat' ? makeLatticeRoomN(rng, w, h, tier.rs || 3) : makeRoom(rng, w, h);
     const { cells } = floorCells(g);
     // a corridor maze is roughly half walls, so the open-room density check
     // does not apply to it

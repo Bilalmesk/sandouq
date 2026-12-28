@@ -126,17 +126,129 @@ export function playerPath(level, boxSet, from, to) {
   return dirs.reverse();
 }
 
+/** Walking distance from every goal cell to every floor cell, walls only.
+    A box travels one cell per push, so this is a lower bound on the pushes
+    still needed to bring a box from a cell to a goal. */
+function goalDistanceTable(level) {
+  const { w, h, walls, goals } = level;
+  const n = w * h;
+  const table = [];
+  for (let i = 0; i < n; i++) {
+    if (!goals[i]) continue;
+    const d = new Int32Array(n).fill(-1);
+    const q = [i];
+    d[i] = 0;
+    for (let qi = 0; qi < q.length; qi++) {
+      const c = q[qi];
+      const cx = c % w;
+      const cy = (c - cx) / w;
+      for (let k = 0; k < 4; k++) {
+        const nx = cx + DX[k];
+        const ny = cy + DY[k];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const nc = ny * w + nx;
+        if (walls[nc] || d[nc] !== -1) continue;
+        d[nc] = d[c] + 1;
+        q.push(nc);
+      }
+    }
+    table.push(d);
+  }
+  return table;
+}
+
+/** Cheapest assignment of boxes to goals on those distances, ignoring the other
+    boxes. Still a lower bound on the pushes left, and a strong one: it is what
+    turns an exponential breadth-first search into a search that proves long
+    solutions in a fraction of the states. */
+function assignBound(boxes, table) {
+  const k = boxes.length;
+  if (k !== table.length) return 0;
+  if (k > 12) return 0;
+  const size = 1 << k;
+  const INF = 0x3fffffff;
+  const dp = new Int32Array(size).fill(INF);
+  dp[0] = 0;
+  for (let mask = 0; mask < size; mask++) {
+    const base = dp[mask];
+    if (base >= INF) continue;
+    let i = 0;
+    for (let m = mask; m; m &= m - 1) i++;
+    if (i >= k) continue;
+    const cell = boxes[i];
+    for (let j = 0; j < k; j++) {
+      if (mask & (1 << j)) continue;
+      const d = table[j][cell];
+      if (d < 0) continue;
+      const nm = mask | (1 << j);
+      if (base + d < dp[nm]) dp[nm] = base + d;
+    }
+  }
+  return dp[size - 1] >= INF ? INF : dp[size - 1];
+}
+
+/** Binary heap on f = pushes so far + lower bound. */
+class OpenHeap {
+  constructor() {
+    this.nodes = [];
+  }
+  get size() {
+    return this.nodes.length;
+  }
+  less(a, b) {
+    return a.f < b.f || (a.f === b.f && a.h < b.h);
+  }
+  push(node) {
+    const a = this.nodes;
+    a.push(node);
+    let i = a.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (!this.less(a[i], a[p])) break;
+      [a[i], a[p]] = [a[p], a[i]];
+      i = p;
+    }
+  }
+  pop() {
+    const a = this.nodes;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < a.length && this.less(a[l], a[m])) m = l;
+        if (r < a.length && this.less(a[r], a[m])) m = r;
+        if (m === i) break;
+        [a[i], a[m]] = [a[m], a[i]];
+        i = m;
+      }
+    }
+    return top;
+  }
+}
+
 /**
  * Find a push-optimal solution.
- * @returns {{pushes:number, moves:number, dirs:number[], pushesSequence:Array}|null}
+ *
+ * A* over pushes, with a matching lower bound (see assignBound) as the
+ * heuristic. The bound is admissible and consistent, so the first goal state
+ * taken off the open list is push-optimal: the push count it returns is the
+ * true minimum, not a good guess. The bound is what makes long solutions
+ * provable; plain breadth-first needs millions of states for a 25-push level.
+ *
+ * @returns {{pushes:number, moves:number, dirs:number[], chain:Array}|null}
  */
 export function solve(level, start, opts = {}) {
   const { w, h, walls, goals } = level;
-  const n = w * h;
   const dead = opts.dead || computeDead(level);
   const maxNodes = opts.maxNodes || 250000;
+  const table = goalDistanceTable(level);
 
-  const stamp = new Int32Array(n);
+  const stamp = new Int32Array(w * h);
   let gen = 0;
   function flood(from, boxSet) {
     gen++;
@@ -167,17 +279,19 @@ export function solve(level, start, opts = {}) {
   const rootSet = new Set(start.boxes);
   const rootRegion = flood(start.player, rootSet);
   if (rootRegion.cells.length === 0) return null;
-  const root = { boxes: rootBoxes, rep: rootRegion.rep, parent: null, dir: -1, boxFrom: -1, depth: 0 };
-  const seen = new Map([[keyOf(rootBoxes, root.rep), root]]);
-  const queue = [root];
-  let qi = 0;
+  const rootH = assignBound(rootBoxes, table);
+  if (rootH >= 0x3fffffff) return null;
+  const root = { boxes: rootBoxes, rep: rootRegion.rep, parent: null, dir: -1, boxFrom: -1, depth: 0, h: rootH, f: rootH };
+  const seen = new Map([[keyOf(rootBoxes, root.rep), 0]]);
+  const open = new OpenHeap();
+  open.push(root);
   let nodes = 0;
 
-  while (qi < queue.length) {
-    const node = queue[qi++];
+  while (open.size) {
+    const node = open.pop();
     if (++nodes > maxNodes) return null;
-    const boxSet = new Set(node.boxes);
     if (allOnGoals(node.boxes, goals)) return buildSolution(level, start, node);
+    const boxSet = new Set(node.boxes);
     const region = flood(node.rep, boxSet);
     for (let ci = 0; ci < region.cells.length; ci++) {
       const cell = region.cells[ci];
@@ -200,11 +314,15 @@ export function solve(level, start, opts = {}) {
         const nextSet = new Set(nextBoxes);
         const region2 = flood(b, nextSet);
         const key = keyOf(nextBoxes, region2.rep);
-        if (seen.has(key)) continue;
-        const child = { boxes: nextBoxes, rep: region2.rep, parent: node, dir: d, boxFrom: b, depth: node.depth + 1 };
-        seen.set(key, child);
+        const depth = node.depth + 1;
+        const prior = seen.get(key);
+        if (prior !== undefined && prior <= depth) continue;
+        const hb = assignBound(nextBoxes, table);
+        if (hb >= 0x3fffffff) continue;
+        const child = { boxes: nextBoxes, rep: region2.rep, parent: node, dir: d, boxFrom: b, depth, h: hb, f: depth + hb };
+        seen.set(key, depth);
         if (allOnGoals(nextBoxes, goals)) return buildSolution(level, start, child);
-        queue.push(child);
+        open.push(child);
       }
     }
   }
