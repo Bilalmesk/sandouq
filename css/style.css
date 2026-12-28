@@ -216,6 +216,8 @@ html[dir="rtl"] body { letter-spacing: 0; }
 .level-btn:hover { background: var(--bg-soft); }
 .level-btn.solved { border-color: var(--accent); color: var(--accent); }
 .level-btn.current { outline: 2px solid var(--ink); outline-offset: 1px; }
+.level-btn.locked { opacity: .45; cursor: default; }
+.level-btn.locked .s { font-size: 10px; }
 .level-btn .s { display: block; font-size: 9px; color: var(--goal); letter-spacing: 1px; height: 10px; }
 
 .board-list { display: flex; flex-direction: column; gap: 6px; }

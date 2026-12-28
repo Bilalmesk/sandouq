@@ -349,6 +349,43 @@ function packPosition(index) {
   return { col, pos: index + 1, count: LEVELS.length };
 }
 
+// Packs open as you finish the one before them, in the order the picker shows.
+// A pack's rule is printed next to it rather than left to a grey button, and a
+// direct link to a level still opens it: the lock is the progression, not a wall.
+function packRange(col) {
+  let start = 0;
+  for (const c of COLLECTIONS) {
+    if (c.id === col.id) break;
+    start += c.count;
+  }
+  return { start, count: col.count };
+}
+
+function packDone(col) {
+  const { start, count } = packRange(col);
+  const best = store.best || {};
+  let done = 0;
+  for (let i = start; i < start + count; i++) if (best[i]) done++;
+  return done;
+}
+
+function packUnlocked(col) {
+  const order = orderedCollections();
+  const at = order.findIndex((c) => c.id === col.id);
+  if (at <= 0) return true;
+  const prev = order[at - 1];
+  return packDone(prev) >= prev.count;
+}
+
+/** The pack that has to be finished before this one, or null when it is open. */
+function packBlocker(col) {
+  const order = orderedCollections();
+  const at = order.findIndex((c) => c.id === col.id);
+  if (at <= 0) return null;
+  const prev = order[at - 1];
+  return packDone(prev) >= prev.count ? null : prev;
+}
+
 function updateHud() {
   // The number a player reads is the position inside the pack; the absolute
   // index stays the key for records, links and anything posted.
@@ -637,6 +674,19 @@ function restartLevel() {
   loadLevel(levelIndex);
 }
 
+/** Next walks the pack and stops where the next pack is still locked. */
+function nextLevel() {
+  const next = levelIndex + 1;
+  if (next >= LEVELS.length) return;
+  const target = packPosition(next).col;
+  const blocker = packBlocker(target);
+  if (blocker) {
+    flashNote(t(lang, 'packLocked', { pack: blocker.name[lang] || blocker.name.en, done: packDone(blocker), total: blocker.count }));
+    return;
+  }
+  loadLevel(next);
+}
+
 // ---------------------------------------------------------------- input
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -684,7 +734,7 @@ for (const pad of document.querySelectorAll('.pad')) {
 
 $('btn-undo').addEventListener('click', undoMove);
 $('btn-restart').addEventListener('click', restartLevel);
-$('btn-next').addEventListener('click', () => loadLevel(levelIndex + 1));
+$('btn-next').addEventListener('click', nextLevel);
 $('btn-hint').addEventListener('click', showHint);
 $('btn-levels').addEventListener('click', () => { location.hash = '#/levels'; });
 $('btn-scores').addEventListener('click', () => { location.hash = '#/scores'; });
@@ -700,7 +750,7 @@ $('btn-lang').addEventListener('click', () => {
   saveStore();
   applyI18n();
 });
-$('btn-win-next').addEventListener('click', () => loadLevel(levelIndex + 1));
+$('btn-win-next').addEventListener('click', nextLevel);
 $('btn-win-scores').addEventListener('click', () => { location.hash = '#/scores'; });
 $('btn-win-replay').addEventListener('click', restartLevel);
 $('btn-stop-replay').addEventListener('click', stopReplay);
@@ -786,15 +836,22 @@ function renderLevels() {
     acc = start + col.count;
     let done = 0;
     for (let i = start; i < start + col.count; i++) if (best[i]) done++;
+    const blocker = packBlocker(col);
     const cells = [];
     for (let i = start; i < start + col.count; i++) {
       const b = best[i];
-      const cls = 'level-btn' + (b ? ' solved' : '') + (i === levelIndex ? ' current' : '');
+      const cls = 'level-btn' + (b ? ' solved' : '') + (i === levelIndex ? ' current' : '') + (blocker ? ' locked' : '');
       const stars = b ? '★'.repeat(b.stars || 1) : '';
-      cells.push(`<button class="${cls}" data-go="${i}"><span class="s">${stars}</span>${i - start + 1}</button>`);
+      // No glyph in the cell: an emoji at this size renders differently on every
+      // platform. The dimming plus the line above the grid says it plainly.
+      const label = `<span class="s">${blocker ? '' : stars}</span>${i - start + 1}`;
+      cells.push(`<button class="${cls}"${blocker ? ' disabled aria-disabled="true"' : ` data-go="${i}"`}>${label}</button>`);
     }
+    const lockNote = blocker
+      ? `<p class="note">${t(lang, 'packLocked', { pack: blocker.name[lang] || blocker.name.en, done: packDone(blocker), total: blocker.count })}</p>`
+      : '';
     parts.push(
-      `<div class="collection-block"><div class="collection-head"><h3>${col.name[lang] || col.name.en}</h3><span>${t(lang, 'collectionProgress', { done, total: col.count })} · par ${parBand(col)}</span></div><div class="level-grid">${cells.join('')}</div>${
+      `<div class="collection-block"><div class="collection-head"><h3>${col.name[lang] || col.name.en}</h3><span>${t(lang, 'collectionProgress', { done, total: col.count })} · par ${parBand(col)}</span></div>${lockNote}<div class="level-grid">${cells.join('')}</div>${
         col.by ? `<p class="note">${col.by}</p>` : ''
       }</div>`
     );
@@ -1024,7 +1081,7 @@ function dailyIndex() {
   if (!parOrder) parOrder = LEVELS.map((_, i) => i).sort((a, b) => LEVELS[a].par - LEVELS[b].par);
   const solved = Object.keys(store.best || {}).length;
   const target = Math.min(22, 3 + Math.floor(solved / 3));
-  const pool = parOrder.filter((i) => LEVELS[i].par >= target && LEVELS[i].par <= target + 2);
+  const pool = parOrder.filter((i) => LEVELS[i].par >= target && LEVELS[i].par <= target + 2 && packUnlocked(packPosition(i).col));
   const list = pool.length ? pool : parOrder;
   const d = new Date();
   const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -1096,6 +1153,8 @@ window.__sandouq = {
   dailyIndex,
   localBoard: (sort) => localBoard(sort),
   getPlayerId: () => store.playerId,
+  packUnlocked: (id) => packUnlocked(COLLECTIONS.find((c) => c.id === id)),
+  packBlocker: (id) => { const b = packBlocker(COLLECTIONS.find((c) => c.id === id)); return b ? b.id : null; },
   getScores: () => ({ status: scoreState.status, entries: scoreState.entries.length, error: scoreState.error }),
   boardEntries: (i) => shared.boardEntries(i),
   getStore: () => JSON.parse(JSON.stringify(store)),

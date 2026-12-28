@@ -70,6 +70,7 @@ export const STRINGS = {
     starNote: 'Three stars within par + 10%, two within par + 35%.',
     continue: 'Continue',
     chooseLevel: 'Choose a level',
+    packLocked: 'Finish {pack} ({done}/{total}) to open this pack.',
     collectionProgress: '{done}/{total}',
     scoresNote: 'Times are reported by the player and cannot be proven from a move list; moves and pushes are replayed and checked.',
     localBoard: 'On this device',

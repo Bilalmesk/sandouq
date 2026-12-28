@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ lock check</title></head>
+<body>
+<pre id="out">checking…</pre>
+<iframe id="frame" style="width:900px;height:760px;border:0"></iframe>
+<script type="module">
+// Packs open as the one before them is finished. This checks the rule from a
+// fresh browser, after finishing the first pack, and that the picker says why a
+// pack is shut rather than only greying it out.
+const out = document.getElementById('out');
+const frame = document.getElementById('frame');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+const check = (name, ok, extra = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+const paint = () => { out.textContent = lines.join('\n'); window.__results = lines; };
+window.addEventListener('error', (e) => { out.textContent = 'ERROR ' + (e.error && e.error.stack ? e.error.stack : e.message); });
+
+async function boot(tag) {
+  frame.src = `../index.html?lang=en&level=1&nopublish=1&t=${tag}`;
+  let app = null;
+  for (let i = 0; i < 120 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  return app;
+}
+
+try {
+  let app = await boot('fresh');
+  check('the game boots', Boolean(app));
+  check('the first pack is open on a fresh browser', app.packUnlocked('warmup') === true);
+  check('the second pack is shut', app.packUnlocked('going') === false, `blocked by ${app.packBlocker('going')}`);
+  check('it says which pack has to be finished', app.packBlocker('going') === 'warmup');
+  check('the hard pack is shut too', app.packUnlocked('knots') === false);
+
+  // the picker has to show the rule, not only a grey button
+  frame.contentWindow.location.hash = '#/levels';
+  await sleep(400);
+  const body = frame.contentWindow.document.getElementById('sheet-body').innerHTML;
+  check('the picker prints the rule for a locked pack', /Finish Warm Up \(0\/30\) to open this pack/.test(body), '');
+  const lockedCells = (body.match(/level-btn locked/g) || []).length;
+  check('the locked packs are marked, level by level', lockedCells > 300, `${lockedCells} locked cells`);
+
+  // finish the first pack and come back
+  const store = app.getStore();
+  store.best = store.best || {};
+  for (let i = 0; i < 30; i++) store.best[i] = { time: 1000 + i, moves: 10, pushes: 5, stars: 3, at: Date.now() };
+  frame.contentWindow.localStorage.setItem('sandouq.v1', JSON.stringify(store));
+  app = await boot('after');
+  check('finishing the first pack opens the second', app.packUnlocked('going') === true, `blocker ${app.packBlocker('going')}`);
+  check('the third pack is still shut', app.packUnlocked('thinking') === false, `blocker ${app.packBlocker('thinking')}`);
+  check('the hard pack stays shut until the ramp is walked', app.packUnlocked('knots') === false);
+
+  paint();
+} catch (err) {
+  check('the lock check ran', false, String(err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
+  paint();
+}
+</script>
+</body>
+</html>

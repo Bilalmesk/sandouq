@@ -33,6 +33,7 @@ const PAGES = [
   ['credentials', 60000],
   ['shared', 90000],
   ['panel', 120000],
+  ['lock', 90000],
   ['renumber', 90000],
   ['play', 180000],
   ['next-level', 60000],
