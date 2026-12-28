@@ -928,7 +928,8 @@ async function loadScores() {
   scoreState.status = 'loading';
   renderScores();
   try {
-    const { entries, rejected, ok } = await shared.boardEntries(levelIndex);
+    // boardEntries answers { valid, rejected, ok }: `valid` is what the panel shows.
+    const { valid: entries, rejected, ok } = await shared.boardEntries(levelIndex);
     scoreState = { ...scoreState, status: ok ? 'ready' : 'unreachable', entries, rejected: rejected || 0 };
   } catch (err) {
     scoreState = { ...scoreState, status: 'error', error: String(err.message || err) };

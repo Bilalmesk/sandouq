@@ -32,6 +32,7 @@ const PAGES = [
   ['compare', 60000],
   ['credentials', 60000],
   ['shared', 90000],
+  ['panel', 120000],
   ['renumber', 90000],
   ['play', 180000],
   ['next-level', 60000],

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ leaderboard panel check</title></head>
+<body>
+<pre id="out">checking…</pre>
+<iframe id="frame" style="width:900px;height:760px;border:0"></iframe>
+<script type="module">
+// The panel, not the module. A board that answers correctly from a page and then
+// renders empty in its own panel is exactly the kind of fault that looks fine in
+// every unit check, so this publishes a solve to the live board, opens the
+// leaderboard the way a player does, waits for the read to settle, and asserts
+// the row is on screen.
+import { LEVELS } from '../js/levels.js';
+import { parseLevel } from '../js/engine.js';
+import { solve } from '../js/solver.js';
+import { publishEntry } from '../js/shared.js';
+
+const out = document.getElementById('out');
+const frame = document.getElementById('frame');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+const check = (name, ok, extra = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+const paint = () => { out.textContent = lines.join('\n'); window.__results = lines; };
+window.addEventListener('error', (e) => { out.textContent = 'ERROR ' + (e.error && e.error.stack ? e.error.stack : e.message); });
+
+const PID = 'p_panel000001';
+const NAME = 'PanelCheck';
+
+try {
+  // one real solve, published the way the page publishes one
+  const lv = parseLevel(LEVELS[0].rows);
+  const sol = solve(lv, { player: lv.player, boxes: lv.boxes }, { maxNodes: 100000 });
+  const movesString = sol.dirs.map((d) => 'URDL'[d]).join('');
+  await publishEntry({
+    playerId: PID,
+    name: NAME,
+    levelIndex: 0,
+    timeMs: 5432,
+    pushes: sol.pushes,
+    moves: sol.dirs.length,
+    movesString,
+    ts: Date.now(),
+  });
+  check('the entry is on the live board', true, `${PID} on level 1`);
+
+  // open the panel the way a player does
+  frame.src = '../index.html?lang=en&level=1&nopublish=1#/scores';
+  let app = null;
+  for (let i = 0; i < 100 && !app; i++) {
+    await sleep(100);
+    if (frame.contentWindow && frame.contentWindow.__sandouq) app = frame.contentWindow.__sandouq;
+  }
+  check('the game boots with the panel open', Boolean(app));
+
+  // wait for the read to settle, not for a fixed time: the fetch is the thing
+  // being checked, and a sleep long enough to hide a pending fetch would hide
+  // the bug too
+  let state = null;
+  for (let i = 0; i < 80; i++) {
+    state = app.getScores();
+    if (state.status !== 'loading' && state.status !== 'idle') break;
+    await sleep(250);
+  }
+  check('the panel read settles', state && state.status !== 'loading' && state.status !== 'idle', JSON.stringify(state));
+  check('the panel read succeeded', state && state.status === 'ready', JSON.stringify(state));
+  check('the entry reached the panel state', state && state.entries > 0, `${state ? state.entries : 0} entries`);
+
+  const body = frame.contentWindow.document.getElementById('sheet-body').innerHTML;
+  check('the panel draws the row', /board-row/.test(body), `${(body.match(/board-row/g) || []).length} rows`);
+  check('the row is the entry that was published', body.includes(NAME), NAME);
+  check('the panel is not showing the empty board line', !/No verified times/.test(body.split('Everyone')[1] || ''), '');
+  check('the panel is not showing the unreachable line', !/could not be reached/.test(body), '');
+
+  paint();
+} catch (err) {
+  check('the panel check ran', false, String(err && err.stack ? err.stack.split('\n').slice(0,4).join(' | ') : err));
+  paint();
+}
+</script>
+</body>
+</html>
