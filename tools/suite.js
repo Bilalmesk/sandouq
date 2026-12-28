@@ -132,7 +132,10 @@ for (const [page, defaultBudget] of PAGES) {
   const lines = text.split('\n').filter((l) => l.trim());
   // Some checks report a count rather than PASS lines: "failures: 432" is a
   // failure even though no line starts with FAIL.
-  const bad = lines.filter((l) => /^(FAIL|ERROR)/.test(l) || /^\s*failures:?\s*[1-9]/.test(l));
+  // Any page that reports a count of failures, wherever the number sits in the
+  // line: "failures: 432", "failures 3", "360x640: failures 2 of 405".
+  const countLine = (l) => /failures:?\s*[1-9]\d*/i.test(l) || /^\s*[1-9]\d*\s+(fail|failed)\b/i.test(l);
+  const bad = lines.filter((l) => /^(FAIL|ERROR)/.test(l) || countLine(l));
   const passes = lines.filter((l) => /^PASS/.test(l)).length;
   const head = lines.find((l) => /^\d+ pass|failures|smallest cell|players:|board:|standing:/.test(l));
   console.log(`\n=== ${page} === ${bad.length ? 'FAIL' : 'ok'} ${secs}s · ${passes} pass, ${bad.length} fail${title && /FAIL/.test(title) ? ' · ' + title : ''}`);
@@ -141,6 +144,7 @@ for (const [page, defaultBudget] of PAGES) {
   }
   if (!lines.length) console.log('  (no output)');
   if (head) console.log('  ' + head);
+  for (const l of lines) if (/failures/i.test(l) && l !== head) console.log('  ' + l);
   if (bad.length) failed++;
 }
 
