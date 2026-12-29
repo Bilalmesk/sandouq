@@ -76,10 +76,14 @@ not Bedrock's 45 - and it is deliberate.
 The ladder is not absolute, and that is deliberate too: the daily mission draws
 from Summit and Knots for everyone, whatever their progress, so hard rooms are
 reachable on day one, and Master is not in that pool. Master is the one band that
-says something about finishing the game rather than about a single room. A
-proposal to open one preview room in a locked pack is written up in
-`docs/preview-room.md`; it is not implemented, because it would change the rule
-the picker prints and that is the user's decision, not a builder's.
+says something about finishing the game rather than about a single room.
+
+Until a player gets there, the band can still be judged: a `?level=N` link opens
+any room in the game, Master included, without changing the rule the picker
+prints, so a strong player can be handed one. A second route, one open preview
+room inside a locked pack, is written up in `docs/preview-room.md` as second-best
+behind the link; neither is implemented, because both change what a player can do
+and that is the user's decision, not a builder's.
 
 The first eight packs are generated here. The last five - **Knots**, **Iron**,
 **Undertow**, **Bedrock**, **Master** - are 259 levels from the Boxoban dataset (DeepMind,
