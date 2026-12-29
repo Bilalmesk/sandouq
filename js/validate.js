@@ -10,8 +10,13 @@
 //
 // What this can and cannot prove: it proves shape and counts - every pack has
 // the rooms its count claims, every room is a board with one player, as many
-// boxes as goals, and a par that could be true. It cannot prove a room is
-// solvable; that is tools/verify.js, which solves and replays every level.
+// boxes as goals, and a par that could be true.
+//
+// It cannot check a "solution length", because the file does not store one: a
+// level is a board and a par, not a move list. So the only honest par check is
+// that a par exists and could be a push count for that room, and the proof that
+// a room is solvable stays with tools/verify.js, which solves and replays every
+// level. Do not add a check here for a field the data does not have.
 
 const CHARS = new Set(['#', ' ', '.', '+', '$', '*', '@']);
 const BOX = new Set(['$', '*']);
