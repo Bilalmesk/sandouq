@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SANDOUQ data check</title></head>
+<body>
+<pre id="out">checking…</pre>
+<script type="module">
+// The level file is data, and data can arrive short. This checks the gate that
+// runs before the game does: the shipped file passes, and every way a file can
+// arrive broken is refused with a reason rather than played as a shorter game.
+import { validateLevels } from '../js/validate.js';
+import { refuse } from '../js/fatal.js';
+import { LEVELS, COLLECTIONS } from '../js/levels.js';
+
+const out = document.getElementById('out');
+const lines = [];
+const check = (name, ok, extra = '') => lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`);
+const paint = () => {
+  out.textContent = lines.join('\n');
+  window.__results = lines;
+};
+window.addEventListener('error', (e) => {
+  out.textContent = 'ERROR ' + (e.error && e.error.stack ? e.error.stack : e.message);
+});
+
+const clone = () => JSON.parse(JSON.stringify(LEVELS));
+const clonePacks = () => JSON.parse(JSON.stringify(COLLECTIONS));
+const refuses = (levels, packs) => {
+  const v = validateLevels(levels, packs);
+  return { ok: v.ok === false, why: v.problems.join(' | ') };
+};
+
+try {
+  // The file that ships.
+  const good = validateLevels(LEVELS, COLLECTIONS);
+  check('the shipped file passes', good.ok === true, `${good.total} levels in ${good.packs} packs`);
+  check('the count it reports is the count that parsed', good.total === LEVELS.length && good.total === 604, `${good.total}`);
+
+  // A pack cut off at the end: the failure this gate exists for.
+  const short = clone().slice(0, -1);
+  const a = refuses(short, COLLECTIONS);
+  check('a file one level short is refused', a.ok, a.why);
+  check('and it says the counts disagree', /declare .* but .* parsed/.test(a.why), '');
+
+  // A count edited in one place and not the other.
+  const packs = clonePacks();
+  packs[packs.length - 1].count += 1;
+  const b = refuses(LEVELS, packs);
+  check('a pack whose count is too high is refused', b.ok, b.why);
+
+  // A level with no par.
+  const noPar = clone();
+  delete noPar[12].par;
+  const c = refuses(noPar, COLLECTIONS);
+  check('a level with no par is refused', c.ok, c.why);
+  check('and it names the level', /level 13/.test(c.why), '');
+
+  // A par that could not be a push count.
+  const badPar = clone();
+  badPar[500].par = 0;
+  const d = refuses(badPar, COLLECTIONS);
+  check('a par below the box count is refused', d.ok, d.why);
+
+  // A row with a tab in it, which is the shape a hand-edited file arrives in.
+  const tabbed = clone();
+  tabbed[3].rows[1] = tabbed[3].rows[1].slice(0, 2) + '\t' + tabbed[3].rows[1].slice(3);
+  const e = refuses(tabbed, COLLECTIONS);
+  check('a row with a tab in it is refused', e.ok, e.why);
+
+  // Two players.
+  const twoPlayers = clone();
+  const open = twoPlayers[0].rows.findIndex((r) => r.includes('@'));
+  twoPlayers[0].rows[open] = twoPlayers[0].rows[open].replace(' ', '@');
+  const f = refuses(twoPlayers, COLLECTIONS);
+  check('a board with two players is refused', f.ok, f.why);
+
+  // Boxes and goals that do not match.
+  const mismatch = clone();
+  mismatch[40].rows[2] = mismatch[40].rows[2].replace('.', ' ');
+  const g = refuses(mismatch, COLLECTIONS);
+  check('a board whose boxes and goals disagree is refused', g.ok, g.why);
+
+  // A boxes field that disagrees with the board.
+  const wrongBoxes = clone();
+  wrongBoxes[7].boxes += 1;
+  const h = refuses(wrongBoxes, COLLECTIONS);
+  check('a boxes count that disagrees with the board is refused', h.ok, h.why);
+
+  // An empty board.
+  const empty = clone();
+  empty[9].rows = [];
+  const i = refuses(empty, COLLECTIONS);
+  check('a level with no board is refused', i.ok, i.why);
+
+  // Two packs with the same id.
+  const dupe = clonePacks();
+  dupe[1].id = dupe[0].id;
+  const j = refuses(LEVELS, dupe);
+  check('a pack id used twice is refused', j.ok, j.why);
+
+  // And the page a player would get.
+  const doc = document.implementation.createHTMLDocument('refused');
+  let threw = false;
+  try {
+    refuse(['3 packs declare 604 levels but 603 parsed'], doc);
+  } catch {
+    threw = true;
+  }
+  const box = doc.getElementById('fatal');
+  const text = box ? box.textContent : '';
+  check('the refusal is drawn on the page, not thrown into a console', Boolean(box) && /did not load/.test(text), '');
+  check('it repeats the reason', /603 parsed/.test(text), '');
+  check('and it stops the module that called it', threw, '');
+  check('there is no board in the refusal', !doc.getElementById('board'), '');
+
+  paint();
+} catch (err) {
+  check('the data check ran', false, String(err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err));
+  paint();
+}
+</script>
+</body>
+</html>

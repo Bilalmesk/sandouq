@@ -2,9 +2,19 @@
 import { COLLECTIONS, LEVELS } from './levels.js';
 import { parseLevel, createState, move, undo, isSolved, DIR_CHARS } from './engine.js';
 import { solve } from './solver.js';
+import { validateLevels } from './validate.js';
+import { refuse } from './fatal.js';
 import { t } from './i18n.js';
 import * as lb from './leaderboard.js';
 import * as shared from './shared.js';
+
+// The level file is data, and data can arrive short: a pack cut off at the end, a
+// count edited in one place and not the other, a row with a tab in it. So nothing
+// below runs until the file has proved that every pack holds the rooms its count
+// claims. A file that does not hold together stops the page and says why, rather
+// than starting a shorter game than the file declares.
+const dataCheck = validateLevels(LEVELS, COLLECTIONS);
+if (!dataCheck.ok) refuse(dataCheck.problems);
 
 const STORE_KEY = 'sandouq.v1';
 const DX = [0, 1, 0, -1];

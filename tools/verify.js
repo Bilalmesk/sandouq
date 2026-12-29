@@ -5,6 +5,16 @@
 import { LEVELS, COLLECTIONS } from '../js/levels.js';
 import { parseLevel } from '../js/engine.js';
 import { solve, verifyDirs } from '../js/solver.js';
+import { validateLevels } from '../js/validate.js';
+
+// Before solving anything, the file has to hold together: a pack whose rooms were
+// cut off would otherwise pass here by checking only the levels that parsed.
+const shape = validateLevels(LEVELS, COLLECTIONS);
+if (!shape.ok) {
+  console.log('the level file does not hold together:');
+  for (const p of shape.problems) console.log('  ' + p);
+  process.exit(1);
+}
 
 const args = process.argv.slice(2);
 const sampleArg = args.indexOf('--sample');

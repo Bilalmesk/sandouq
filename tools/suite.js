@@ -28,6 +28,7 @@ const TYPES = {
 // take minutes of wall clock unless the clock is allowed to move.
 const PAGES = [
   ['units', 60000],
+  ['data', 60000],
   ['guest', 60000],
   ['compare', 60000],
   ['credentials', 60000],
