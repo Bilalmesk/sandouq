@@ -107,6 +107,40 @@ let failed = 0;
 let checked = 0;
 const started = Date.now();
 
+// A workflow file is not JavaScript. One shipped with `//` comment lines, GitHub
+// could not parse it, and the run failed with no jobs and no log to read - the
+// only trace was a red mark on the commit. So the files are read here, before
+// anything is pushed, and a line that starts a JavaScript comment fails the run.
+if (!only.length || only.includes('workflows')) {
+  checked++;
+  const { readdir, readFile: rf } = await import('node:fs/promises');
+  const dir = ROOT + '.github/workflows';
+  const problems = [];
+  let files = [];
+  try {
+    files = (await readdir(dir)).filter((f) => /\.ya?ml$/.test(f));
+  } catch {
+    problems.push('no .github/workflows directory');
+  }
+  for (const f of files) {
+    const body = await rf(`${dir}/${f}`, 'utf8');
+    if (!/^name:/m.test(body)) problems.push(`${f}: no name:`);
+    if (!/^on:/m.test(body)) problems.push(`${f}: no on:`);
+    if (!/^jobs:/m.test(body)) problems.push(`${f}: no jobs:`);
+    let inBlock = false;
+    body.split('\n').forEach((line, i) => {
+      if (/^\s*run:\s*[|>]/.test(line)) inBlock = true;
+      else if (inBlock && /^\s*\S/.test(line) && !/^\s{4,}/.test(line)) inBlock = false;
+      if (inBlock) return;
+      if (/^\s*\/\//.test(line)) problems.push(`${f}:${i + 1} starts with // - YAML comments are #`);
+      if (/\t/.test(line)) problems.push(`${f}:${i + 1} has a tab`);
+    });
+  }
+  console.log(`\n=== workflows === ${problems.length ? 'FAIL' : 'ok'} · ${files.length} file(s)${problems.length ? ', ' + problems.length + ' problem(s)' : ''}`);
+  for (const p of problems.slice(0, 6)) console.log('  ' + p);
+  if (problems.length) failed++;
+}
+
 for (const [page, defaultBudget] of PAGES) {
   if (only.length && !only.includes(page)) continue;
   checked++;
