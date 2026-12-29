@@ -10,7 +10,7 @@ import { LEVELS, COLLECTIONS } from '../js/levels.js';
 import { parseLevel } from '../js/engine.js';
 import { solve } from '../js/solver.js';
 
-const HARD = ['knots', 'iron', 'undertow', 'bedrock'];
+const HARD = ['knots', 'iron', 'undertow', 'bedrock', 'master'];
 let start = 0;
 let failures = 0;
 let checked = 0;

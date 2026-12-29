@@ -15,6 +15,39 @@ const h = Number(p.get('h') || 760);
 const frame = document.getElementById('frame');
 frame.style.width = w + 'px';
 frame.style.height = h + 'px';
-frame.src = '../index.html?' + (p.get('q') || 'lang=en&level=1&nopublish=1');
+frame.src = '../index.html?' + (p.get('q') || 'lang=en&level=1&nopublish=1') + (p.get('hash') ? '#' + p.get('hash') : '');
+// Optional: photograph a panel's far end. The picker is taller than a phone, so a
+// shot of its top cannot show the last pack at all.
+// scrollTo=<text>: bring the heading with that text to the top of the panel, so a
+// pack far down a long list can be photographed with its own label and rule.
+if (p.get('scrollTo')) {
+  const want = p.get('scrollTo').toLowerCase();
+  const timer = setInterval(() => {
+    const doc = frame.contentWindow && frame.contentWindow.document;
+    const body = doc && doc.getElementById('sheet-body');
+    if (!body) return;
+    const hit = [...body.querySelectorAll('*')].find((el) => el.children.length <= 1 && el.textContent.trim().toLowerCase() === want);
+    if (hit) {
+      hit.scrollIntoView(true);
+      clearInterval(timer);
+    }
+  }, 250);
+}
+if (p.get('scroll') === 'bottom') {
+  // The panel is filled after the route runs, so a single late scroll can land
+  // on an empty box. Keep pushing it down until it stops moving.
+  let last = -1;
+  let steady = 0;
+  const timer = setInterval(() => {
+    const doc = frame.contentWindow && frame.contentWindow.document;
+    const body = doc && doc.getElementById('sheet-body');
+    if (!body) return;
+    body.scrollTop = body.scrollHeight;
+    const now = body.scrollTop;
+    steady = now === last && now > 0 ? steady + 1 : 0;
+    last = now;
+    if (steady >= 8) clearInterval(timer);
+  }, 250);
+}
 </script>
 </body></html>

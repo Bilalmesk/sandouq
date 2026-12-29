@@ -40,7 +40,18 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
-const url = `http://127.0.0.1:${port}/tools/shot.html?w=${w}&h=${h}&q=${encodeURIComponent(query)}`;
+// scroll=bottom is an instruction to the framing page, not to the game: take it
+// out of the game's query so the game does not see an unknown parameter.
+// scroll=bottom and hash=/levels are instructions to the framing page, not to the
+// game: take them out of the game's query so the game does not see them.
+const scroll = (query.match(/(?:^|&)scroll=([^&]*)/) || [])[1];
+const hash = (query.match(/(?:^|&)hash=([^&]*)/) || [])[1];
+const scrollTo = (query.match(/(?:^|&)scrollTo=([^&]*)/) || [])[1];
+const q = query
+  .replace(/(^|&)(scroll|hash|scrollTo)=[^&]*/g, '')
+  .replace(/^&/, '')
+  .replace(/&&/g, '&');
+const url = `http://127.0.0.1:${port}/tools/shot.html?w=${w}&h=${h}&q=${encodeURIComponent(q)}${scroll ? `&scroll=${scroll}` : ''}${hash ? `&hash=${encodeURIComponent(hash)}` : ''}${scrollTo ? `&scrollTo=${encodeURIComponent(scrollTo)}` : ''}`;
 
 await new Promise((resolve) => {
   const chrome = spawn(

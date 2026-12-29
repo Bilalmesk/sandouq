@@ -3,7 +3,7 @@
 A box-pushing puzzle game for the browser. Push every crate onto its mark. You
 can push a box, never pull one, and a box against a corner is stuck for good.
 
-- **540 levels**, each one solved by a solver before it shipped, ordered by how
+- **604 levels**, each one solved by a solver before it shipped, ordered by how
   many pushes the solver needs.
 - **English and Arabic**, with a real right-to-left layout rather than a
   translated skin.
@@ -29,9 +29,9 @@ stylesheet, a handful of ES modules and a generated level file.
 Open `index.html` through any static server (`python3 -m http.server`), because
 ES modules do not load from `file://`.
 
-A new player lands in Warm Up, the first of seven packs that climb from a single
-push to a twenty-nine push level. Every level in the game is generated here;
-there is no third-party collection in it.
+A new player lands in Warm Up, the first of thirteen packs that climb from a
+single push to a fifty-two push level. The first eight packs are generated here;
+the last five are 259 levels from the Boxoban dataset.
 
 Arrow keys or WASD move, `Z` undoes, `R` restarts, `N` goes to the next level,
 `H` asks for a hint, `Esc` closes a panel. On a phone, swipe on the board or use
@@ -39,7 +39,7 @@ the pad under it.
 
 ## Levels
 
-540 levels, in twelve packs that climb:
+604 levels, in thirteen packs that climb:
 
 | Pack | Levels | Par (fewest pushes) |
 | --- | --- | --- |
@@ -55,15 +55,17 @@ the pad under it.
 | Iron | 45 | 15-19 |
 | Undertow | 45 | 20-24 |
 | Bedrock | 45 | 25-30 |
+| Master | 64 | 32-52 |
 
-Difficulty rises with the level number and never goes backwards: the first four
-levels are a single push, and the median par steps up in every pack - 2, 4, 7,
-11, 14, 19, 26, 32. Within a pack the levels are sorted by par, so the climb is
+Difficulty rises with the level number: the first four levels are a single push,
+and across the graded ramp the median par steps up in every pack - 2, 4, 7, 11,
+14, 19, 26, 32. The five hard packs that follow are ordered by the detour test
+below rather than by par, which is why Knots starts back at par 12. Within a pack the levels are sorted by par, so the climb is
 smooth rather than a flat run followed by a jump. The picker prints each pack's
 par band next to its progress, so the ramp is visible before you start.
 
-The first eight packs are generated here. The last four - **Knots**, **Iron**,
-**Undertow**, **Bedrock** - are 195 levels from the Boxoban dataset (DeepMind,
+The first eight packs are generated here. The last five - **Knots**, **Iron**,
+**Undertow**, **Bedrock**, **Master** - are 259 levels from the Boxoban dataset (DeepMind,
 Apache 2.0 - see `LICENSES/boxoban.txt`), picked because they are hard rather
 than long and re-solved here so par is ours. Every one of them is 10x10, which
 keeps the cells at 32px on a 360 phone, and `node tools/verify-hard.js` re-proves
@@ -95,11 +97,9 @@ The hand-made sets that would have been the obvious upgrade - Thinking Rabbit's
 original 1982 levels, Yoshio Murase's hand-made and generated collections - are
 copyrighted, with no grant to redistribute them, so none of them is used. The one
 hard collection whose licence does permit shipping it is Boxoban, which is
-generated rather than hand-made; that is why Knots is a dataset and not a
-famous set. Microban is the same collection the game this one
-was pointed at uses, and the ask was for levels of our own rather than a copy of
-theirs, so the pack is gone and nothing third-party ships. The generator, not a
-level library, is now the only source.
+generated rather than hand-made; that is why the hard packs are a dataset and not
+a famous set. Nothing from Microban ships, and the only third-party levels in the
+game are the 259 Boxoban rooms, credited in `LICENSES/boxoban.txt`.
 
 The solver in `js/solver.js` searches with a lower bound on the pushes a position
 still needs, so the first solution it reaches is still push-optimal and long
@@ -107,16 +107,23 @@ levels are provable. Before that it walked states breadth-first, which needed
 every shorter solution first and stopped the generator at par 22; the same solver
 reproduces all 205 pars of the previous set in 0.4 seconds.
 
-The hardest shipped level is par 36. Nothing landed at par 23, 24 or 35, so the
-ladder has two steps rather than a continuous run; par is a property of the room
-the generator happened to draw, and a room that forces thirty-five pushes is
-rarer than one that forces thirty-four. Longer levels come from room shape -
-three-wide rooms on a lattice, where a box can be turned inside a room instead of
-being stuck in a one-cell corridor. Summit took about one accepted level per
-fifty rooms once the search had warmed up, and every one of them is proved
-push-optimal before it is written.
+The hardest shipped level is par 52, the last room in Master. Par is a property
+of the room that happened to be drawn, so the ladder has steps rather than a
+continuous run: the ramp has no level at par 23, 24 or 35, and the top band has
+none at 42, 46, 47 or 49-51. A room that forces another ten pushes is rarer than
+one that forces a few more. Longer levels come from room shape - three-wide rooms
+on a lattice, where a box can be turned inside a room instead of being stuck in a
+one-cell corridor. Summit took about one accepted level per fifty rooms once the
+search had warmed up, and every one of them is proved push-optimal before it is
+written.
 
-## Checks## Checks
+Master is the top band, and its size is what the source had rather than a number
+chosen to look round: Boxoban's hard set holds 3,332 rooms, and above par 32 only
+64 of them are left once the 195 already shipped are taken out, every one solved
+here and none solvable without a detour. That is the whole band, not a trim of a
+larger pool.
+
+## Checks
 
 ```
 node tools/verify.js              # every level: solve, replay the solution, compare par
@@ -160,8 +167,13 @@ the level before showing it, so the moves and pushes on that board are the ones
 the replay produced rather than the ones an entry claimed. Ranking can be
 switched between time and pushes.
 
-Scores live in a second repo, `Bilalmesk/sandouq-scores`, one issue per entry
-labelled `score`, read through the public GitHub API with no credentials.
+Scores live on a shared board at jsonstorage.com, one document per 25 levels plus
+an index document that maps a level to its own. There is no account and no key to
+manage: the page makes a document the first time a level needs one. The limits are
+the host's and are stated here rather than discovered later - a document holds
+100 KB, an untouched one expires after 30 days, and the host may delete any
+document at any time. A read that fails is shown as a failed read, never as an
+empty board.
 
 A time is the one number a static page cannot check: a move list carries no
 timing. Times are therefore labelled *reported* everywhere they appear.
@@ -173,11 +185,10 @@ Everything is static and sits at the repo root, so Pages needs no build:
 1. Push this directory to a new repo, `Bilalmesk/sandouq`.
 2. Settings → Pages → Source: *Deploy from a branch* → branch `main`, folder `/ (root)`.
 3. The game is at `https://bilalmesk.github.io/sandouq/`.
-4. For scores, create `Bilalmesk/sandouq-scores` and enable Issues.
 
 `.nojekyll` is present so Pages serves the files untouched.
 
 ## Licence
 
-MIT for the code (see `LICENSE`). Microban levels remain David W. Skinner's,
-used with credit under his terms.
+MIT for the code (see `LICENSE`). The 259 levels from Boxoban are Apache 2.0,
+credited in `LICENSES/boxoban.txt`. No Microban level ships.

@@ -51,6 +51,7 @@ try {
   check('finishing the first pack opens the second', app.packUnlocked('going') === true, `blocker ${app.packBlocker('going')}`);
   check('the third pack is still shut', app.packUnlocked('thinking') === false, `blocker ${app.packBlocker('thinking')}`);
   check('the hard pack stays shut until the ramp is walked', app.packUnlocked('knots') === false);
+  check('the top band is shut too, and says which pack opens it', app.packUnlocked('master') === false && app.packBlocker('master') === 'bedrock', `blocked by ${app.packBlocker('master')}`);
 
   paint();
 } catch (err) {
