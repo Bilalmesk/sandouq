@@ -64,6 +64,23 @@ below rather than by par, which is why Knots starts back at par 12. Within a pac
 smooth rather than a flat run followed by a jump. The picker prints each pack's
 par band next to its progress, so the ramp is visible before you start.
 
+### Why the top band is last
+
+Master is the only pack whose meaning is "you finished the game". Its band runs
+par 32 to 52 against Bedrock's 25 to 30, and every pack's par band is printed on
+the picker before it is opened, so the climb is visible from the first screen. A
+top step you can skip is not a top step, so Master opens when Bedrock is
+finished, like every pack before it. That is a long walk - the 540 rooms above it,
+not Bedrock's 45 - and it is deliberate.
+
+The ladder is not absolute, and that is deliberate too: the daily mission draws
+from Summit and Knots for everyone, whatever their progress, so hard rooms are
+reachable on day one, and Master is not in that pool. Master is the one band that
+says something about finishing the game rather than about a single room. A
+proposal to open one preview room in a locked pack is written up in
+`docs/preview-room.md`; it is not implemented, because it would change the rule
+the picker prints and that is the user's decision, not a builder's.
+
 The first eight packs are generated here. The last five - **Knots**, **Iron**,
 **Undertow**, **Bedrock**, **Master** - are 259 levels from the Boxoban dataset (DeepMind,
 Apache 2.0 - see `LICENSES/boxoban.txt`), picked because they are hard rather
