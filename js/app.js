@@ -525,7 +525,17 @@ function recordEntry(index, entry) {
   saveStore();
 }
 
-function standingHeadline(board) {
+// Two boards, two voices. On this device "only your time" is true, because the
+// board is this browser. On the shared board the same sentence reads as though
+// the board were yours when it is other people's, so the shared board talks about
+// the field instead of about you.
+function standingHeadline(board, shared) {
+  if (shared) {
+    if (!board.total) return '';
+    if (board.total < 2) return t(lang, 'fieldOne');
+    if (!board.mine) return t(lang, 'notOnBoard');
+    return t(lang, 'rankLine', { rank: board.rank, total: board.total });
+  }
   if (!board.mine) return t(lang, 'notOnBoard');
   if (board.total < 2) return t(lang, 'onlyYou');
   return t(lang, 'rankLine', { rank: board.rank, total: board.total });
@@ -959,7 +969,8 @@ function renderScores() {
           `<p class="note">${t(lang, 'firstSolver')}: ${escapeHtml(board.first.login)} · ${new Date(board.first.ts).toLocaleDateString(lang === 'ar' ? 'ar' : undefined)}</p>`
         );
       }
-      parts.push(`<div class="standing"><div class="big">${standingHeadline(board)}</div>${standingDetail(board) ? `<p class="note">${standingDetail(board)}</p>` : ''}</div>`);
+      const headline = standingHeadline(board, true);
+      if (headline) parts.push(`<div class="standing"><div class="big">${headline}</div>${standingDetail(board, true) ? `<p class="note">${standingDetail(board, true)}</p>` : ''}</div>`);
     }
     parts.push(`<p class="note">${t(lang, 'verifyFirst')} ${t(lang, 'scoresNote')}</p>`);
     parts.push(`<p class="note">${t(lang, 'sharedNote')}</p>`);
@@ -1079,6 +1090,10 @@ function stopReplay() {
 // shuffle of it, so a room comes back exactly once every pool-length days: the
 // shortest gap between two showings is the whole pool, and every room in it
 // appears once per cycle. Turns over at 00:00 UTC.
+// Named on purpose, not "the last N packs". Adding a pack does NOT add it to the
+// mission: this list decides what every player sees on a given day, and changing
+// it changes today's room for everyone. A new pack joins only by being added here
+// deliberately.
 const MISSION_PACKS = ['summit', 'knots'];
 const MISSION_MS = 86400000;
 

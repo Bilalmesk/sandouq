@@ -70,6 +70,43 @@ try {
   check('the row is the entry that was published', body.includes(NAME), NAME);
   check('the panel is not showing the empty board line', !/No verified times/.test(body.split('Everyone')[1] || ''), '');
   check('the panel is not showing the unreachable line', !/could not be reached/.test(body), '');
+  // The shared board must not talk about "your time" when it is showing other
+  // people's: the ON THIS DEVICE sentence used to appear under EVERYONE.
+  const everyone = body.split('Everyone')[1] || '';
+  check('the shared board does not use the on-this-device sentence', !/Only your time so far/.test(everyone), '');
+  check('the shared board speaks about the field', /One player on this board so far|Rank \d+ of \d+|not on this board yet/.test(everyone), '');
+
+  // The case that produced the bug: this browser is the only player on a level,
+  // so the old code said "Only your time so far" under EVERYONE. Publish as
+  // ourselves on a fresh level and look again.
+  const me = app.getPlayerId();
+  const lv2 = parseLevel(LEVELS[1].rows);
+  const sol2 = solve(lv2, { player: lv2.player, boxes: lv2.boxes }, { maxNodes: 100000 });
+  await publishEntry({
+    playerId: me,
+    name: 'Myself',
+    levelIndex: 1,
+    timeMs: 3333,
+    pushes: sol2.pushes,
+    moves: sol2.dirs.length,
+    movesString: sol2.dirs.map((d) => 'URDL'[d]).join(''),
+    ts: Date.now(),
+  });
+  app.loadLevel(1);
+  await sleep(300);
+  frame.contentWindow.location.hash = '#/scores';
+  // Wait for the panel to be showing THIS level's board, not the one it had
+  // before: an earlier 'ready' state is not the read we are checking.
+  let own = '';
+  for (let i = 0; i < 60; i++) {
+    const html = frame.contentWindow.document.getElementById('sheet-body').innerHTML;
+    own = html.split('Everyone')[1] || '';
+    if (/Myself|One player on this board so far|Only your time/.test(own)) break;
+    await sleep(250);
+  }
+  check('a level where this browser is the only player does not claim the board is yours', !/Only your time so far/.test(own), '');
+  check('it says one player is on the board', /One player on this board so far/.test(own), `level ${app.getLevelIndex() + 1}: ` + own.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160));
+  await removeEntries(1, [me]);
 
   await removeEntries(0, [PID]);
   check('the check removes its own entry', true, PID);

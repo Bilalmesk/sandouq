@@ -46,6 +46,7 @@ export const STRINGS = {
     rankLine: 'Rank {rank} of {total}',
     aheadLine: 'Ahead of {pct}% of players',
     notOnBoard: 'You are not on this board yet.',
+    fieldOne: 'One player on this board so far.',
     replay: 'Watch',
     replaying: 'Replaying a solution — press Esc to stop',
     verifyFirst: 'Every posted entry carries its move list and is replayed here before it is shown.',

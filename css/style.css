@@ -227,6 +227,16 @@ html[dir="rtl"] body { letter-spacing: 0; }
 .board-row .who { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-row .tm { font-variant-numeric: tabular-nums; font-weight: 700; }
 .board-row .mp { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+/* On a phone the name was being squeezed to "Play..." by the moves/pushes and
+   the watch button beside it. Give the name the whole first line and put the
+   numbers under it. */
+@media (max-width: 460px) {
+  .board-row { grid-template-columns: 26px 1fr auto; grid-template-areas: "pos who tm" "pos mp mp"; row-gap: 2px; }
+  .board-row .pos { grid-area: pos; }
+  .board-row .who { grid-area: who; }
+  .board-row .tm { grid-area: tm; }
+  .board-row .mp { grid-area: mp; }
+}
 .section-title { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); margin: 18px 0 8px; }
 .note { font-size: 13px; color: var(--ink-soft); line-height: 1.5; margin: 6px 0 0; }
 .standing { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; }
