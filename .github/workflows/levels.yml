@@ -1,0 +1,27 @@
+// .github/workflows/levels.yml — the level data is checked on every push.
+//
+// tools/verify-hard.js is the one check that stops a later edit quietly shipping
+// an easier room into a hard pack: it re-solves every hard level, compares the
+// stored par with the solver's, and re-runs the restricted solve to confirm the
+// room still needs a detour. It takes about two seconds, so there is no reason
+// for it to run only when someone remembers to run it.
+name: levels
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: every hard level still solves, at the stored par, and still needs a detour
+        run: node tools/verify-hard.js
+      - name: a sample of the generated ladder still solves at its stored par
+        run: node tools/verify.js --sample 40
